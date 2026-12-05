@@ -1,5 +1,9 @@
 # Releases
 
+## v0.1.15
+
+- Ask that a mismatch found between components while implementing be raised and discussed, rather than worked around quietly. ([#97](https://github.com/base-rs/base-project/pull/97))
+
 ## v0.1.14
 
 - Move the conventions' performance guidance into `base-project-performance`, which already decides what optimizations to keep. ([#95](https://github.com/base-rs/base-project/pull/95))
