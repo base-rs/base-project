@@ -38,6 +38,10 @@ Keep public paths independent of redundant namespace layers such as `bake_agent_
 
 Before introducing a new semantic, layout, or naming pattern, check how related Base packages handle the same concern. Reuse an established pattern when it fits the package's purpose. When a package establishes or changes a pattern, document the rationale and intended usage in that package's context so later work has a reference. Preserve differences that reflect real domain needs; consistency should make related packages easier to understand, not flatten their interfaces into one shape.
 
+## Friction between components
+
+When implementing one part of the system shows that another part fits it poorly, raise the mismatch rather than working around it quietly. Signs include adapters that exist only to translate between two interfaces, state that must be duplicated or kept in step across a boundary, values that must be passed together everywhere, and concepts that mean slightly different things on each side. Describe the friction, propose the changes on either side that would remove it, with what each costs, and discuss them before building on the workaround. Record the outcome in the affected packages' design notes, so later work starts from the resolved interface.
+
 ## Performance
 
 Runtime efficiency comes first, then simplicity. Follow `base-project-performance` to measure performance and decide which optimizations to keep.
