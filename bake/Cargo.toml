@@ -5,6 +5,5 @@ edition = "2024"
 publish = false
 
 [dependencies]
-bake = ">=0.20, <1"
-bake-markdown = "0.6.0"
-base-project = { path = "..", version = "0.1.16" }
+bake = ">=0.20"
+base-project = { path = ".." }
