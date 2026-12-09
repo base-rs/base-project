@@ -1,5 +1,9 @@
 # Releases
 
+## v0.1.16
+
+- Install the Bake launcher from the `cargo-bake` package in the setup guide and CI. ([#99](https://github.com/base-rs/base-project/pull/99))
+
 ## v0.1.15
 
 - Ask that a mismatch found between components while implementing be raised and discussed, rather than worked around quietly. ([#97](https://github.com/base-rs/base-project/pull/97))
