@@ -8,12 +8,12 @@ Rust projects should share a small set of clear conventions and a reliable relea
 
 ## Usage
 
-If `socketry-cargo-bake` is installed, run `cargo uninstall socketry-cargo-bake` first. Both packages provide the `cargo-bake` binary.
+The `cargo-bake` package provides the `cargo bake` launcher. If you installed the launcher from `bake` 0.20 or `socketry-cargo-bake`, run `cargo uninstall bake` or `cargo uninstall socketry-cargo-bake` first; Cargo refuses to install a binary that another installed package provides.
 
 Install the launcher and create the private task package:
 
 ```sh
-cargo install bake --locked
+cargo install cargo-bake --locked
 cargo bake --regenerate
 ```
 
