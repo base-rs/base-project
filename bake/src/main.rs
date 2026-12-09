@@ -2,7 +2,6 @@
 // Copyright, 2026, by Samuel Williams.
 
 use bake::Registry;
-use bake_markdown as _;
 use std::process::ExitCode;
 
 fn main() -> ExitCode {
