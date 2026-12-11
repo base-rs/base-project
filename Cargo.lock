@@ -25,9 +25,9 @@ checksum = "7d902e3d592a523def97af8f317b08ce16b7ab854c1985a0c671e6f15cebc236"
 
 [[package]]
 name = "bake"
-version = "0.24.0"
+version = "0.25.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "b392faa54f8bdfee4e98b3e7b692ad9676604658ba61bf0b70cda25c2999d21a"
+checksum = "8fd8ae755702de5acf0b5e98f3f38a49bae33dbb57e690a51fab5d042577d9d3"
 dependencies = [
  "bake-macros",
  "base-console",
@@ -40,9 +40,9 @@ dependencies = [
 
 [[package]]
 name = "bake-agent-context"
-version = "0.4.5"
+version = "0.4.6"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "a23384eaf1a92a4e18ae9384102ac24d50914889ebc04b03c6e86ab96d22763e"
+checksum = "bc83be7952c5f6863885319ed444ce9364c8f0bfcd7d07827f5b39cefb9c82d5"
 dependencies = [
  "bake",
  "base-markdown",
@@ -53,9 +53,9 @@ dependencies = [
 
 [[package]]
 name = "bake-cargo"
-version = "0.11.0"
+version = "0.13.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "c37f7b9995ad08422ea73a6d958df81e70c21f6ae73fead2939560cd67f0a4d5"
+checksum = "c748aa6fd8007f0b7b80ad5f79c2a993da259ef7e07f5879268c9a01a612d25b"
 dependencies = [
  "bake",
  "bake-license",
@@ -65,6 +65,7 @@ dependencies = [
  "serde_json",
  "tempfile",
  "toml_edit",
+ "tracing",
  "ureq",
 ]
 
@@ -83,9 +84,9 @@ dependencies = [
 
 [[package]]
 name = "bake-macros"
-version = "0.24.0"
+version = "0.25.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "16d89548ca307074bd8230738a3ba59e9df5be10e7bd6c087bc74167873e6080"
+checksum = "ba0aa1e4c8ec42d0502d00200c3573e73e08a8b1c74369bad29fcc426fea7db9"
 dependencies = [
  "proc-macro2",
  "quote",
@@ -128,9 +129,9 @@ dependencies = [
 
 [[package]]
 name = "bake-test"
-version = "0.3.9"
+version = "0.3.12"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "ce480abe38dd602d0389f4acae4a7ca05c25aa667c21da56168f16766a59965f"
+checksum = "5d2802150f6ba9de1308c21d02333dabde8c90b84c259dc3002b9c885ec32891"
 dependencies = [
  "bake",
  "serde_json",
