@@ -1,7 +1,7 @@
 // Released under the MIT License.
 // Copyright, 2026, by Samuel Williams.
 
-use bake::{Arguments, Parameter, Registry, Result, Task, Value};
+use bake::{Arguments, Outcome, Parameter, Registry, Result, Task, Value};
 
 fn project() -> tempfile::TempDir {
     let directory = tempfile::tempdir().unwrap();
@@ -20,7 +20,7 @@ struct Calls {
     fail_at: Option<String>,
 }
 
-fn record(context: &mut bake::Context, name: &str, value: Option<String>) -> Result<Value> {
+fn record(context: &mut bake::Context, name: &str, value: Option<String>) -> Result<Outcome> {
     let calls = context.get_mut::<Calls>().expect("the test records calls");
     calls.values.push((name.to_owned(), value));
 
@@ -28,14 +28,14 @@ fn record(context: &mut bake::Context, name: &str, value: Option<String>) -> Res
         return Err(bake::Error::new("injected task failure"));
     }
 
-    Ok(Value::Null)
+    Ok(Value::Null.into())
 }
 
-fn update_license(context: &mut bake::Context, _: &Arguments) -> Result<Value> {
+fn update_license(context: &mut bake::Context, _: &Arguments) -> Result<Outcome> {
     record(context, "license:update", None)
 }
 
-fn update_releases(context: &mut bake::Context, arguments: &Arguments) -> Result<Value> {
+fn update_releases(context: &mut bake::Context, arguments: &Arguments) -> Result<Outcome> {
     record(
         context,
         "releases:update",
@@ -43,15 +43,15 @@ fn update_releases(context: &mut bake::Context, arguments: &Arguments) -> Result
     )
 }
 
-fn update_readme(context: &mut bake::Context, _: &Arguments) -> Result<Value> {
+fn update_readme(context: &mut bake::Context, _: &Arguments) -> Result<Outcome> {
     record(context, "readme:update", None)
 }
 
-fn normalize_markdown(context: &mut bake::Context, arguments: &Arguments) -> Result<Value> {
+fn normalize_markdown(context: &mut bake::Context, arguments: &Arguments) -> Result<Outcome> {
     let paths = arguments.repeated::<std::path::PathBuf>("paths")?;
     record(context, "markdown:normalize", None)?;
     context.get_mut::<Calls>().unwrap().markdown_paths = paths;
-    Ok(Value::Null)
+    Ok(Value::Null.into())
 }
 
 fn registry() -> Registry {
