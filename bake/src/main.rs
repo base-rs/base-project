@@ -21,6 +21,7 @@ mod tests {
         assert!(names.contains(&"cargo:after_version_bump"));
         assert!(names.contains(&"license:update"));
         assert!(names.contains(&"markdown:normalize"));
+        assert!(names.contains(&"naming:check"));
         assert!(names.contains(&"readme:update"));
         assert!(names.contains(&"releases:update"));
     }

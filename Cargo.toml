@@ -32,6 +32,8 @@ bake-releases = { version = ">=0.3.12" }
 bake-test = { version = ">=0.3.9" }
 base-design = { version = ">=0.1.1" }
 base-security = { version = ">=0.2.1" }
+ra-ap-rustc_lexer = "0.184"
+toml_edit = "0.25"
 
 [dev-dependencies]
 tempfile = "3"

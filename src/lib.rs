@@ -17,6 +17,7 @@ use base_design as _;
 use base_security as _;
 
 mod markdown;
+mod naming;
 
 /// Refresh the standard project files after a Cargo version bump.
 ///
@@ -30,6 +31,14 @@ pub fn after_version_bump(context: &mut Context, version: String) -> Result<()> 
     context.call("readme:update", &[])?;
     markdown::normalize(context)?;
     Ok(())
+}
+
+/// Fail, listing each identifier with where it is used and a suggested name, when non-test Rust code abbreviates `maximum` or `minimum` to `max` or `min`.
+///
+/// The check reads the tracked and untracked but not ignored Rust files, skipping the `tests`, `benches`, `examples`, `fuzz`, and `target` directories and recorded benchmark results, code that only test builds compile, and comments, literals, and attributes. Names that come from outside the repository, such as a libc field, are listed with the reason for each in `[workspace.metadata.bake.naming.allow]` in the workspace's `Cargo.toml`; an allowed name that no checked file uses, or an excluded path that matches no Rust file, fails the check, so the configuration does not outlive what it explains.
+#[bake::task(name = "naming:check")]
+pub fn check_naming(context: &mut Context) -> Result<String> {
+    naming::check(context.root())
 }
 
 /// Warn, on standard error, about the tracked Rust files with uncommitted changes, which the release tasks' clean-tree requirement attributes to `license:update`.
