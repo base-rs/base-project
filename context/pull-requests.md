@@ -54,7 +54,7 @@ Do not list passing test commands or verification steps in the pull request desc
 
 ## Release notes
 
-Do not edit `releases.md`: each version's notes are generated from Git history when the release is prepared, and the test workflow's `releases:check` fails a pull request that changes the file. The pull request title becomes this change's release note, so write it for users. If the change breaks compatibility, add a paragraph to the description beginning `Breaking:` that says what breaks and how to migrate. The installed `bake-releases` Release Notes guide describes how the notes are generated.
+Do not edit `releases.md`, except to curate the next release's breaking changes in `## Unreleased`: each version's notes are generated from Git history when the release is prepared, and the test workflow's `releases:check` fails a pull request that changes anything else. The pull request title becomes this change's release note, so write it for users. If the change breaks compatibility, add a paragraph to the description beginning `Breaking:` that says what breaks and how to migrate. The installed `bake-releases` Release Notes guide describes how the notes are generated, and when and how to curate them.
 
 ## Issue types
 
