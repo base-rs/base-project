@@ -1,5 +1,14 @@
 # Releases
 
+## v0.1.17
+
+- Require bake-releases 0.3.13, and describe curating the next release's breaking changes in `## Unreleased`. ([#106](https://github.com/base-rs/base-project/pull/106))
+- Add the `naming:check` task, which fails when non-test Rust code abbreviates maximum or minimum to max or min, and name numeric bounds with one spelled-out vocabulary. ([#105](https://github.com/base-rs/base-project/pull/105))
+- Update bake to 0.30 and bake-cargo to 0.14, and return outcomes from the test stubs. ([#104](https://github.com/base-rs/base-project/pull/104))
+- Update the task tooling to bake 0.25, bake-cargo 0.13.1, and base-project 0.1.16. ([#103](https://github.com/base-rs/base-project/pull/103))
+- Run tasks with bake::main(), which reports errors through base-console. ([#102](https://github.com/base-rs/base-project/pull/102))
+- Record the conventions for flexible development tooling dependencies, and Rust 1.88 as the default minimum. ([#101](https://github.com/base-rs/base-project/pull/101))
+
 ## v0.1.16
 
 - Install the Bake launcher from the `cargo-bake` package in the setup guide and CI. ([#99](https://github.com/base-rs/base-project/pull/99))

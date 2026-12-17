@@ -45,6 +45,15 @@ Prepare a release with `cargo bake cargo:release:patch` (or `minor`, `major`, or
 
 See [releases.md](releases.md) for the full release history.
 
+### v0.1.17
+
+- Require bake-releases 0.3.13, and describe curating the next release's breaking changes in `## Unreleased`. ([#106](https://github.com/base-rs/base-project/pull/106))
+- Add the `naming:check` task, which fails when non-test Rust code abbreviates maximum or minimum to max or min, and name numeric bounds with one spelled-out vocabulary. ([#105](https://github.com/base-rs/base-project/pull/105))
+- Update bake to 0.30 and bake-cargo to 0.14, and return outcomes from the test stubs. ([#104](https://github.com/base-rs/base-project/pull/104))
+- Update the task tooling to bake 0.25, bake-cargo 0.13.1, and base-project 0.1.16. ([#103](https://github.com/base-rs/base-project/pull/103))
+- Run tasks with bake::main(), which reports errors through base-console. ([#102](https://github.com/base-rs/base-project/pull/102))
+- Record the conventions for flexible development tooling dependencies, and Rust 1.88 as the default minimum. ([#101](https://github.com/base-rs/base-project/pull/101))
+
 ### v0.1.16
 
 - Install the Bake launcher from the `cargo-bake` package in the setup guide and CI. ([#99](https://github.com/base-rs/base-project/pull/99))
@@ -52,13 +61,6 @@ See [releases.md](releases.md) for the full release history.
 ### v0.1.15
 
 - Ask that a mismatch found between components while implementing be raised and discussed, rather than worked around quietly. ([#97](https://github.com/base-rs/base-project/pull/97))
-
-### v0.1.14
-
-- Move the conventions' performance guidance into `base-project-performance`, which already decides what optimizations to keep. ([#95](https://github.com/base-rs/base-project/pull/95))
-- Say interface rather than API throughout the project context. ([#94](https://github.com/base-rs/base-project/pull/94))
-- Correct the performance convention: complexity, not the amount of code, limits fast paths, and they must not make compiling slow. ([#93](https://github.com/base-rs/base-project/pull/93))
-- Add a performance convention: prefer the faster implementation when its extra code is proportionate, keeping compiles fast and adding cases rather than interface dimensions. ([#92](https://github.com/base-rs/base-project/pull/92))
 
 <!-- bake-readme:releases:end -->
 
