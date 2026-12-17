@@ -178,6 +178,10 @@ fn counts_only_plural_words() {
         ("max_boxes", "box_count_limit"),
         ("max_addresses", "address_count_limit"),
         ("max_wishes", "wish_count_limit"),
+        ("max_caches", "cache_count_limit"),
+        ("MAX_NICHES", "NICHE_COUNT_LIMIT"),
+        ("max_aliases", "alias_count_limit"),
+        ("max_statuses", "status_count_limit"),
     ] {
         assert!(
             suggestion(name).unwrap().contains(&format!("`{limit}`")),

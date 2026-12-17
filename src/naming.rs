@@ -53,6 +53,17 @@ const STATEMENT_KEYWORDS: [&str; 5] = ["const", "let", "static", "type", "use"];
 /// Prefixes of x86 architecture intrinsics, such as `_mm_max_epu8`.
 const INTRINSIC_PREFIXES: [&str; 3] = ["_mm_", "_mm256_", "_mm512_"];
 
+/// Plurals whose singular the ending rules would get wrong.
+const IRREGULAR_PLURALS: [(&str, &str); 7] = [
+    ("aliases", "alias"),
+    ("biases", "bias"),
+    ("buses", "bus"),
+    ("caches", "cache"),
+    ("niches", "niche"),
+    ("statuses", "status"),
+    ("tranches", "tranche"),
+];
+
 /// Plural-looking words that do not name a count of items.
 const SINGULAR_WORDS: [&str; 2] = ["series", "species"];
 
@@ -599,7 +610,13 @@ fn quantity(words: &[&str]) -> Vec<String> {
         "bytes" => quantity.push("size".to_owned()),
         "len" => quantity.push("length".to_owned()),
         _ if is_plural => {
-            let singular = if let Some(stem) = last.strip_suffix("ies") {
+            let irregular = IRREGULAR_PLURALS
+                .iter()
+                .find(|(plural, _)| *plural == last)
+                .map(|(_, singular)| (*singular).to_owned());
+            let singular = if let Some(singular) = irregular {
+                singular
+            } else if let Some(stem) = last.strip_suffix("ies") {
                 format!("{stem}y")
             } else if ["ches", "shes", "sses", "xes"]
                 .iter()
