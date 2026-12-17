@@ -35,7 +35,7 @@ pub fn after_version_bump(context: &mut Context, version: String) -> Result<()> 
 
 /// Fail, listing each identifier with where it is used and a suggested name, when non-test Rust code abbreviates `maximum` or `minimum` to `max` or `min`.
 ///
-/// The check reads the tracked and untracked but not ignored Rust files, skipping tests, benchmarks, examples, fuzz targets, and benchmark results, as well as comments, literals, attributes, and items marked `#[cfg(test)]`. Names that come from outside the repository, such as a libc field, are listed with the reason for each in `[workspace.metadata.bake.naming.allow]` in the workspace's `Cargo.toml`; an entry that no checked file uses fails the check, so the list does not outlive the names it explains.
+/// The check reads the tracked and untracked but not ignored Rust files, skipping the `tests`, `benches`, `examples`, `fuzz`, and `target` directories and recorded benchmark results, code that only test builds compile, and comments, literals, and attributes. Names that come from outside the repository, such as a libc field, are listed with the reason for each in `[workspace.metadata.bake.naming.allow]` in the workspace's `Cargo.toml`; an entry that no checked file uses fails the check, so the list does not outlive the names it explains.
 #[bake::task(name = "naming:check")]
 pub fn check_naming(context: &mut Context) -> Result<String> {
     naming::check(context.root())

@@ -90,11 +90,11 @@ Use `cargo bake cargo:setup:workflow` to generate `.github/workflows/publish.yml
 
 ## Naming check
 
-`cargo bake naming:check` fails when non-test Rust code abbreviates `maximum` or `minimum` to `max` or `min` in an identifier, such as `max_size`, `latency_min`, or `DEFAULT_MAX_SIZE`, which the Source naming section of the conventions rules out. It lists each identifier once, at its first use, with its other uses and suggested names following the conventions' numeric bound vocabulary, so `max_head_bytes` suggests `head_size_limit`, or `maximum_head_bytes` for one end of a range.
+`cargo bake naming:check` fails when non-test Rust code abbreviates `maximum` or `minimum` to `max` or `min` as an underscore-separated word of an identifier, such as `max_size`, `latency_min`, or `DEFAULT_MAX_SIZE`, which the Source naming section of the conventions rules out. It lists each identifier once, at its first use, with its other uses and suggested names following the conventions' numeric bound vocabulary, so `max_head_bytes` suggests `head_size_limit`, or `maximum_head_bytes` for one end of a range.
 
-The task reads the repository's tracked and untracked but not ignored `*.rs` files. It skips files under `tests/`, `benches/`, `examples/`, `fuzz/`, and `target/` directories and under `results/` within `benchmarks/`; files marked `#![cfg(test)]` or declared by a `#[cfg(test)]` module, and the modules they declare; items, fields, and match arms marked `#[cfg(test)]` or `#[cfg(all(test, ...))]`; and comments, string literals, and attributes. Names from the Rust standard library, such as `max_by_key`, `fetch_max`, and `f64::MIN_POSITIVE`, are accepted.
+The task reads the repository's tracked and untracked but not ignored `*.rs` files, skipping symbolic links. It skips files under any directory named `tests`, `benches`, `examples`, `fuzz`, or `target`, and under `results/` within `benchmarks/`, so benchmark sources are checked but their recorded results are not. It also skips code that only test builds compile: files marked `#![cfg(test)]`, modules marked `#[cfg(test)]` and the modules they declare, and items, fields, and match arms marked `#[cfg(test)]`, `#[test]`, or `#[bench]`, including `cfg` predicates such as `all(test, unix)`. Comments, literals, attributes, lifetimes, and labels are not checked, nor are variables captured by name in format strings, such as `{max_size}`, whose declarations are. Names from the Rust standard library, such as `max_by_key`, `fetch_max`, and `f64::MIN_POSITIVE`, and architecture intrinsics such as `_mm_max_epu8` are accepted.
 
-Keep a name that comes from outside the repository, such as a libc field, a specification's term, or a dependency's method, by listing it in the workspace `Cargo.toml` with the reason. Exclude further paths, relative to the workspace root, such as a test-fixtures crate, with `exclude`:
+Keep a name that comes from outside the repository, such as a libc field, a specification's term, or a dependency's method, by listing it in the workspace `Cargo.toml` with the reason. Exclude further paths inside the workspace, relative to its root, such as a test-fixtures crate, with `exclude`:
 
 ```toml
 [workspace.metadata.bake.naming]
@@ -105,7 +105,7 @@ rlim_max = "The field of libc's `rlimit`."
 max_virtqueue_pairs = "The virtio network device configuration field."
 ```
 
-The task fails on an entry that no checked file uses, so the list does not outlive the names it explains. To run the check in pull requests, add a `naming` job to `test.yml` and to the `needs` of its `test-result` aggregate:
+The task fails on an allowed name that no checked file uses, or an excluded path that matches no Rust file, so the configuration does not outlive what it explains. It also rejects an allowed name the check would not flag, an excluded path outside the workspace, and unknown keys. To run the check in pull requests, add a `naming` job to `test.yml` and to the `needs` of its `test-result` aggregate:
 
 ```yaml
   naming:

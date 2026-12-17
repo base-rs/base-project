@@ -15,9 +15,29 @@ fn identifiers(source: &str) -> Vec<String> {
 fn module(name: &str, path: Option<&str>, is_test: bool) -> ModuleDeclaration {
     ModuleDeclaration {
         name: name.to_owned(),
+        inline: Vec::new(),
         path: path.map(str::to_owned),
         is_test,
     }
+}
+
+fn inline_module(
+    inline: &[&str],
+    name: &str,
+    path: Option<&str>,
+    is_test: bool,
+) -> ModuleDeclaration {
+    ModuleDeclaration {
+        inline: inline.iter().map(|name| (*name).to_owned()).collect(),
+        ..module(name, path, is_test)
+    }
+}
+
+fn flagged(source: &str) -> Vec<String> {
+    identifiers(source)
+        .into_iter()
+        .filter(|identifier| suggestion(identifier).is_some())
+        .collect()
 }
 
 struct Repository {
@@ -125,11 +145,51 @@ fn suggests_spelled_out_minimum_prefixes() {
 }
 
 #[test]
+fn spells_out_every_abbreviation_and_keeps_surrounding_underscores() {
+    assert_eq!(
+        suggestion("MIN_MAX_SIZE").unwrap(),
+        "use `MINIMUM_MAXIMUM_SIZE` for one end of a range, or `MINIMUM_MAXIMUM_SIZE_LIMIT` for a lower limit"
+    );
+    assert_eq!(
+        suggestion("MAX_MIN_GAP").unwrap(),
+        "use `MINIMUM_GAP_LIMIT` for a limit, or `MAXIMUM_MINIMUM_GAP` for one end of a range"
+    );
+    assert_eq!(
+        suggestion("yes_max_").unwrap(),
+        "use `yes_maximum_` for an observed extreme, or `yes_limit_` for a limit"
+    );
+    assert_eq!(
+        suggestion("max__a").unwrap(),
+        "use `a_limit` for a limit, or `maximum_a` for one end of a range"
+    );
+}
+
+#[test]
+fn counts_only_plural_words() {
+    for (name, limit) in [
+        ("max_series", "series_limit"),
+        ("max_alias", "alias_limit"),
+        ("max_bias", "bias_limit"),
+        ("max_class", "class_limit"),
+        ("max_status", "status_limit"),
+        ("max_axis", "axis_limit"),
+        ("max_bus", "bus_limit"),
+    ] {
+        assert!(
+            suggestion(name).unwrap().contains(&format!("`{limit}`")),
+            "{name}"
+        );
+    }
+}
+
+#[test]
 fn ignores_names_without_a_max_or_min_word() {
     for name in [
         "max",
         "MAX",
         "_max",
+        "max_",
+        "__max__",
         "maximum_level",
         "minute_count",
         "maxim_x",
@@ -228,6 +288,140 @@ fn f(x: u8) {
 }
 
 #[test]
+fn ends_attributed_code_where_rust_does() {
+    let source = r#"
+pub struct S {
+    #[cfg(test)]
+    pub(crate) a: u8,
+    pub max_after: u8,
+}
+#[cfg(test)]
+const C: Foo = Foo { a: 1 }.with_max_tail();
+fn max_kept() {}
+fn f<#[cfg(test)] const N: usize, const MAX_N: usize>() { max_body(); }
+fn h<T, #[cfg(test)] const N: usize>() { max_generic_end(); }
+fn g(x: u8) {
+    match x {
+        #[cfg(test)]
+        0 => if c { 1 } else { max_else() },
+        #[cfg(test)]
+        1 => { max_block() }
+        2 => max_arm(),
+    }
+    #[cfg(test)]
+    let Foo { p } = make_max_pattern();
+    #[cfg(test)]
+    if a { b } max_statement();
+}
+#[cfg(test)]
+unsafe impl Send for X { fn max_unsafe() {} }
+#[cfg(test)]
+pub fn max_public() {}
+"#;
+    assert_eq!(
+        flagged(source),
+        [
+            "max_after",
+            "max_kept",
+            "MAX_N",
+            "max_body",
+            "max_generic_end",
+            "max_arm",
+            "max_statement"
+        ]
+    );
+}
+
+#[test]
+fn skips_test_and_benchmark_functions() {
+    let source = r#"
+#[test]
+fn max_case() {}
+#[tokio::test(flavor = "multi_thread")]
+async fn max_async_case() {}
+#[bench]
+fn max_bench() {}
+#[inline]
+fn max_inline() {}
+#[doc = "test"]
+fn max_documented() {}
+#[]
+fn max_empty() {}
+"#;
+    assert_eq!(
+        flagged(source),
+        ["max_inline", "max_documented", "max_empty"]
+    );
+}
+
+#[test]
+fn recognizes_predicates_that_hold_only_in_tests() {
+    let source = r#"
+#[cfg(test,)]
+fn max_a() {}
+#[cfg(any(test))]
+fn max_b() {}
+#[cfg(any(test, all(test, unix)))]
+fn max_c() {}
+#[cfg(any())]
+fn max_d() {}
+#[cfg(any(test, unix))]
+fn max_e() {}
+#[cfg(test, unix)]
+fn max_f() {}
+#[cfg(feature(test))]
+fn max_g() {}
+#[cfg(feature = "test")]
+fn max_h() {}
+"#;
+    assert_eq!(
+        flagged(source),
+        ["max_d", "max_e", "max_f", "max_g", "max_h"]
+    );
+}
+
+#[test]
+fn tracks_inline_modules() {
+    let source = r#"
+#[cfg(test)]
+mod checks {
+    mod helper;
+    fn max_hidden() {}
+}
+mod outer {
+    #[cfg(test)]
+    mod deep;
+    #[path = r"raw.rs"]
+    mod raw;
+    mod plain { mod leaf; }
+    fn max_visible() {}
+}
+mod m {
+    #![cfg(test)]
+    fn max_inner() {}
+}
+fn max_after() { mod local; }
+"#;
+    let scan = scan(source);
+    assert_eq!(
+        scan.modules,
+        [
+            inline_module(&["checks"], "helper", None, true),
+            inline_module(&["outer"], "deep", None, true),
+            inline_module(&["outer"], "raw", Some("raw.rs"), false),
+            inline_module(&["outer", "plain"], "leaf", None, false),
+        ]
+    );
+    let identifiers: Vec<_> = scan
+        .identifiers
+        .into_iter()
+        .map(|(identifier, _)| identifier)
+        .filter(|identifier| identifier.starts_with("max_"))
+        .collect();
+    assert_eq!(identifiers, ["max_visible", "max_after"]);
+}
+
+#[test]
 fn records_module_declarations() {
     let source = r#"
 mod plain;
@@ -255,6 +449,7 @@ pub fn public() {}
             module("tests", Some("naming_tests.rs"), true),
             module("test_support", None, true),
             module("after", None, false),
+            inline_module(&["inline"], "nested", None, false),
         ]
     );
     assert!(!scan.is_test);
@@ -280,6 +475,9 @@ fn tolerates_incomplete_sources() {
         Vec::<String>::new()
     );
     assert_eq!(identifiers("#[cfg(test)]"), Vec::<String>::new());
+    assert_eq!(identifiers("#[path = r#\"a.rs"), Vec::<String>::new());
+    assert_eq!(identifiers("mod a"), ["mod", "a"]);
+    assert_eq!(identifiers("mod a b"), ["mod", "a", "b"]);
 }
 
 #[test]
@@ -321,11 +519,24 @@ fn resolves_module_paths() {
         ),
         [PathBuf::from("child.rs")]
     );
+    assert_eq!(
+        module_paths(
+            Path::new("src/parent.rs"),
+            &inline_module(&["outer"], "child", None, false)
+        )[0],
+        PathBuf::from("src/parent/outer/child.rs")
+    );
+    assert_eq!(
+        module_paths(
+            Path::new("src/lib.rs"),
+            &inline_module(&["outer"], "child", Some("../moved.rs"), false)
+        ),
+        [PathBuf::from("src/moved.rs")]
+    );
 }
 
 #[test]
-fn excludes_test_benchmark_example_and_configured_paths() {
-    let configured = [PathBuf::from("crates/fixtures")];
+fn excludes_test_benchmark_example_and_build_directories() {
     for path in [
         "tests/a.rs",
         "crates/http/tests/support/mod.rs",
@@ -333,9 +544,8 @@ fn excludes_test_benchmark_example_and_configured_paths() {
         "examples/a.rs",
         "fuzz/fuzz_targets/a.rs",
         "benchmarks/echo/results/run-1/probe.rs",
-        "crates/fixtures/src/lib.rs",
     ] {
-        assert!(is_excluded(Path::new(path), &configured), "{path}");
+        assert!(is_excluded(Path::new(path)), "{path}");
     }
     for path in [
         "src/tests.rs",
@@ -343,7 +553,7 @@ fn excludes_test_benchmark_example_and_configured_paths() {
         "results/a.rs",
         "src/lib.rs",
     ] {
-        assert!(!is_excluded(Path::new(path), &configured), "{path}");
+        assert!(!is_excluded(Path::new(path)), "{path}");
     }
 }
 
@@ -358,7 +568,7 @@ fn reads_the_allow_list_and_exclusions() {
         Configuration::default()
     );
     let configuration = parse_configuration(
-        "[workspace.metadata.bake.naming]\nexclude = ['crates/fixtures']\n\n[workspace.metadata.bake.naming.allow]\nrlim_max = ' The field of libc `rlimit`. '\n",
+        "[workspace.metadata.bake.naming]\nexclude = ['./crates/x/../fixtures']\n\n[workspace.metadata.bake.naming.allow]\nrlim_max = ' The field of libc `rlimit`. '\n",
     )
     .unwrap();
     assert_eq!(
@@ -389,11 +599,39 @@ fn rejects_malformed_configuration() {
         ),
         (
             "[workspace.metadata.bake.naming]\nexclude = 'tests'\n",
-            "workspace.metadata.bake.naming.exclude must be an array",
+            "`exclude` in [workspace.metadata.bake.naming] must be an array",
         ),
         (
             "[workspace.metadata.bake.naming]\nexclude = [1]\n",
-            "workspace.metadata.bake.naming.exclude must contain path strings",
+            "`exclude` in [workspace.metadata.bake.naming] must contain path strings",
+        ),
+        (
+            "[workspace.metadata.bake.naming]\nexclude = ['/abs']\n",
+            "lists `/abs`, which is not a path inside the workspace",
+        ),
+        (
+            "[workspace.metadata.bake.naming]\nexclude = ['a/../../x']\n",
+            "lists `a/../../x`, which is not a path inside the workspace",
+        ),
+        (
+            "[workspace.metadata.bake.naming]\nexclude = ['.']\n",
+            "lists `.`, which is not a path inside the workspace",
+        ),
+        (
+            "[workspace.metadata.bake.naming.allow]\nsize_limit = 'x'\n",
+            "lists `size_limit`, which the check does not flag; remove it",
+        ),
+        (
+            "[workspace.metadata.bake]\nnaming = 1\n",
+            "[workspace.metadata.bake.naming] must be a table",
+        ),
+        (
+            "[workspace.metadata.bake.naming]\nallowed = {}\n",
+            "[workspace.metadata.bake.naming] has an unknown key `allowed`; use `allow` or `exclude`",
+        ),
+        (
+            "[package.metadata.bake.naming]\nexclude = []\n",
+            "configure the naming check in [workspace.metadata.bake.naming], not [package.metadata.bake.naming]",
         ),
     ] {
         let message = parse_configuration(manifest).unwrap_err();
@@ -455,6 +693,39 @@ fn reports_each_identifier_with_its_uses_and_a_suggested_name() {
 }
 
 #[test]
+fn reports_unused_exclusions_and_accepts_intrinsics() {
+    let repository = Repository::new(
+        "[workspace.metadata.bake.naming]\nexclude = ['crates/fixtures', 'crates/gone']\n",
+    );
+    repository.write("crates/fixtures/src/lib.rs", "fn max_fixture() {}\n");
+    repository.write("src/lib.rs", "fn f() { _mm_max_epu8(); }\n");
+    let error = check(repository.root()).unwrap_err().to_string();
+    assert_eq!(
+        error,
+        "`exclude` in [workspace.metadata.bake.naming] in Cargo.toml lists 1 path(s) that match no Rust file; remove them: `crates/gone`"
+    );
+}
+
+#[cfg(unix)]
+#[test]
+fn skips_symbolic_links_and_directories() {
+    let repository = Repository::new(MANIFEST);
+    repository.write("outside/a.txt", "fn max_outside() {}\n");
+    fs::create_dir_all(repository.root().join("src/dir.rs")).unwrap();
+    std::os::unix::fs::symlink(
+        repository.root().join("outside/a.txt"),
+        repository.root().join("src/link.rs"),
+    )
+    .unwrap();
+    std::os::unix::fs::symlink(
+        repository.root().join("src/dir.rs"),
+        repository.root().join("src/directory_link.rs"),
+    )
+    .unwrap();
+    assert!(check(repository.root()).is_ok());
+}
+
+#[test]
 fn reports_unused_allow_list_entries_alone() {
     let repository = Repository::new("[workspace.metadata.bake.naming.allow]\nrlim_max = 'libc'\n");
     repository.write("src/lib.rs", "fn f() {}\n");
@@ -507,6 +778,22 @@ fn fails_on_rust_paths_that_are_not_utf8() {
     .unwrap();
     let error = check(repository.root()).unwrap_err().to_string();
     assert!(error.contains("Rust path is not UTF-8"), "{error}");
+
+    fs::remove_file(
+        repository
+            .root()
+            .join(std::ffi::OsStr::from_bytes(b"\xff.rs")),
+    )
+    .unwrap();
+    repository.write("tests/a.rs", "");
+    fs::write(
+        repository
+            .root()
+            .join(std::ffi::OsStr::from_bytes(b"tests/\xff.rs")),
+        "",
+    )
+    .unwrap();
+    assert!(check(repository.root()).is_ok());
 }
 
 #[test]

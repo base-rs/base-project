@@ -11,10 +11,10 @@ use std::fs;
 use std::path::{Component, Path, PathBuf};
 use std::process::Command;
 
-/// Directories whose Rust files are tests, benchmarks, examples, fuzz targets, or build output.
+/// Directories whose Rust files are tests, benchmarks, examples, fuzz targets, or build output, wherever they appear.
 const EXCLUDED_DIRECTORIES: [&str; 5] = ["benches", "examples", "fuzz", "target", "tests"];
 
-/// Names from the Rust standard library, which callers cannot rename.
+/// Names from the Rust standard library, which callers cannot rename. Architecture intrinsics, whose names begin with `_mm`, are accepted as well.
 const STANDARD_NAMES: [&str; 15] = [
     "MAX_10_EXP",
     "MAX_EXP",
@@ -33,36 +33,39 @@ const STANDARD_NAMES: [&str; 15] = [
     "min_value",
 ];
 
-/// Keywords that begin an item, whose end is its closing brace or semicolon rather than a comma.
-const ITEM_KEYWORDS: [&str; 17] = [
+/// Keywords that begin an item ending at its closing brace or semicolon.
+const ITEM_KEYWORDS: [&str; 10] = [
     "async",
-    "const",
     "enum",
     "extern",
     "fn",
     "impl",
-    "let",
     "macro_rules",
-    "mod",
-    "pub",
-    "static",
     "struct",
     "trait",
-    "type",
     "union",
     "unsafe",
-    "use",
 ];
+
+/// Keywords that begin a declaration or statement ending only at its semicolon.
+const STATEMENT_KEYWORDS: [&str; 5] = ["const", "let", "static", "type", "use"];
+
+/// Plural-looking words that do not name a count of items.
+const SINGULAR_WORDS: [&str; 2] = ["series", "species"];
 
 /// The number of uses listed for each identifier before the rest are counted.
 const LOCATION_COUNT_LIMIT: usize = 10;
 
+const NAMING_TABLE: &str = "[workspace.metadata.bake.naming]";
 const ALLOW_TABLE: &str = "[workspace.metadata.bake.naming.allow]";
 
 /// Check the Rust sources under `root`, returning a summary when no identifier abbreviates `maximum` or `minimum`, and otherwise an error that lists each one with where it is used and a suggested name.
 pub(crate) fn check(root: &Path) -> Result<String> {
     let report = report(root)?;
-    if report.findings.is_empty() && report.unused.is_empty() {
+    if report.findings.is_empty()
+        && report.unused_names.is_empty()
+        && report.unused_paths.is_empty()
+    {
         return Ok(format!(
             "No identifiers abbreviate `maximum` or `minimum` in {} Rust file(s)",
             report.file_count
@@ -87,48 +90,106 @@ fn configuration(root: &Path) -> Result<Configuration> {
         .map_err(|error| Error::new(format!("{}: {error}", path.display())))
 }
 
+fn table_item<'a>(item: &'a toml_edit::Item, keys: &[&str]) -> Option<&'a toml_edit::Item> {
+    keys.iter().try_fold(item, |item, key| item.get(key))
+}
+
 fn parse_configuration(manifest: &str) -> std::result::Result<Configuration, String> {
     let document: toml_edit::DocumentMut = manifest.parse().map_err(|error| format!("{error}"))?;
     let mut configuration = Configuration::default();
-    let Some(naming) = ["workspace", "metadata", "bake", "naming"]
-        .iter()
-        .try_fold(document.as_item(), |item, key| item.get(key))
-    else {
+    if table_item(
+        document.as_item(),
+        &["package", "metadata", "bake", "naming"],
+    )
+    .is_some()
+    {
+        return Err(format!(
+            "configure the naming check in {NAMING_TABLE}, not [package.metadata.bake.naming]"
+        ));
+    }
+    let Some(naming) = table_item(
+        document.as_item(),
+        &["workspace", "metadata", "bake", "naming"],
+    ) else {
         return Ok(configuration);
     };
-    if let Some(allow) = naming.get("allow") {
-        let table = allow
-            .as_table_like()
-            .ok_or_else(|| format!("{ALLOW_TABLE} must be a table"))?;
-        for (name, reason) in table.iter() {
-            let reason = reason
-                .as_str()
-                .map(str::trim)
-                .filter(|reason| !reason.is_empty())
-                .ok_or_else(|| {
-                    format!("{ALLOW_TABLE} must give a reason for `{name}` as a non-empty string")
-                })?;
-            configuration
-                .allowed
-                .insert(name.to_owned(), reason.to_owned());
-        }
-    }
-    if let Some(exclude) = naming.get("exclude") {
-        let paths = exclude
-            .as_array()
-            .ok_or_else(|| "workspace.metadata.bake.naming.exclude must be an array".to_owned())?;
-        for path in paths {
-            let path = path.as_str().ok_or_else(|| {
-                "workspace.metadata.bake.naming.exclude must contain path strings".to_owned()
-            })?;
-            configuration.excluded.push(PathBuf::from(path));
+    let naming = naming
+        .as_table_like()
+        .ok_or_else(|| format!("{NAMING_TABLE} must be a table"))?;
+    for (key, value) in naming.iter() {
+        match key {
+            "allow" => {
+                let table = value
+                    .as_table_like()
+                    .ok_or_else(|| format!("{ALLOW_TABLE} must be a table"))?;
+                for (name, reason) in table.iter() {
+                    let reason = reason
+                        .as_str()
+                        .map(str::trim)
+                        .filter(|reason| !reason.is_empty())
+                        .ok_or_else(|| {
+                            format!(
+                                "{ALLOW_TABLE} must give a reason for `{name}` as a non-empty string"
+                            )
+                        })?;
+                    if suggestion(name).is_none() {
+                        return Err(format!(
+                            "{ALLOW_TABLE} lists `{name}`, which the check does not flag; remove it"
+                        ));
+                    }
+                    configuration
+                        .allowed
+                        .insert(name.to_owned(), reason.to_owned());
+                }
+            }
+            "exclude" => {
+                let paths = value
+                    .as_array()
+                    .ok_or_else(|| format!("`exclude` in {NAMING_TABLE} must be an array"))?;
+                for path in paths {
+                    let path = path.as_str().ok_or_else(|| {
+                        format!("`exclude` in {NAMING_TABLE} must contain path strings")
+                    })?;
+                    let relative = relative_path(Path::new(path)).ok_or_else(|| {
+                        format!(
+                            "`exclude` in {NAMING_TABLE} lists `{path}`, which is not a path inside the workspace"
+                        )
+                    })?;
+                    configuration.excluded.push(relative);
+                }
+            }
+            key => {
+                return Err(format!(
+                    "{NAMING_TABLE} has an unknown key `{key}`; use `allow` or `exclude`"
+                ));
+            }
         }
     }
     Ok(configuration)
 }
 
+/// Normalize a path relative to the workspace root, or return `None` when it is absolute, empty, or leaves the root.
+fn relative_path(path: &Path) -> Option<PathBuf> {
+    let mut relative = PathBuf::new();
+    for component in path.components() {
+        match component {
+            Component::Normal(name) => relative.push(name),
+            Component::CurDir => {}
+            Component::ParentDir if relative.pop() => {}
+            _ => return None,
+        }
+    }
+    (!relative.as_os_str().is_empty()).then_some(relative)
+}
+
+/// A Rust file listed by Git, with whether its path is valid UTF-8; an invalid path is kept in lossy form so that it can still be excluded.
+struct SourcePath {
+    path: PathBuf,
+    is_utf8: bool,
+}
+
 /// List the tracked and untracked but not ignored Rust files under `root`.
-fn source_paths(root: &Path) -> Result<Vec<PathBuf>> {
+fn source_paths(root: &Path) -> Result<Vec<SourcePath>> {
     let output = Command::new("git")
         .current_dir(root)
         .args(["ls-files", "--cached", "--others", "--exclude-standard"])
@@ -148,23 +209,18 @@ fn source_paths(root: &Path) -> Result<Vec<PathBuf>> {
                 root.display()
             ))
         })?;
-    output
+    Ok(output
         .split(|byte| *byte == 0)
         .filter(|path| !path.is_empty())
-        .map(|path| {
-            String::from_utf8(path.to_vec())
-                .map(PathBuf::from)
-                .map_err(|_| {
-                    Error::new(format!(
-                        "Rust path is not UTF-8: {}",
-                        String::from_utf8_lossy(path)
-                    ))
-                })
+        .map(|path| SourcePath {
+            path: PathBuf::from(String::from_utf8_lossy(path).into_owned()),
+            is_utf8: std::str::from_utf8(path).is_ok(),
         })
-        .collect()
+        .collect())
 }
 
-fn is_excluded(path: &Path, excluded: &[PathBuf]) -> bool {
+/// Whether `path` is under a test, benchmark, example, fuzz, or build directory, or benchmark results; the configured exclusions are checked separately.
+fn is_excluded(path: &Path) -> bool {
     let mut directories: Vec<_> = path.components().map(Component::as_os_str).collect();
     directories.pop();
     let benchmark_results = directories
@@ -175,7 +231,6 @@ fn is_excluded(path: &Path, excluded: &[PathBuf]) -> bool {
         || directories
             .iter()
             .any(|name| EXCLUDED_DIRECTORIES.iter().any(|excluded| name == excluded))
-        || excluded.iter().any(|excluded| path.starts_with(excluded))
 }
 
 #[derive(Debug)]
@@ -209,7 +264,9 @@ struct Report {
     file_count: usize,
     findings: Vec<Finding>,
     /// Allow-list entries that match no identifier in the checked files.
-    unused: Vec<String>,
+    unused_names: Vec<String>,
+    /// Excluded paths that match no Rust file.
+    unused_paths: Vec<PathBuf>,
 }
 
 impl std::fmt::Display for Report {
@@ -246,12 +303,28 @@ impl std::fmt::Display for Report {
             section.push_str(" in Cargo.toml with the reason.");
             sections.push(section);
         }
-        if !self.unused.is_empty() {
-            let names: Vec<_> = self.unused.iter().map(|name| format!("`{name}`")).collect();
+        if !self.unused_names.is_empty() {
+            let names: Vec<_> = self
+                .unused_names
+                .iter()
+                .map(|name| format!("`{name}`"))
+                .collect();
             sections.push(format!(
                 "{ALLOW_TABLE} in Cargo.toml allows {} identifier(s) that no checked file uses; remove them: {}",
                 names.len(),
                 names.join(", ")
+            ));
+        }
+        if !self.unused_paths.is_empty() {
+            let paths: Vec<_> = self
+                .unused_paths
+                .iter()
+                .map(|path| format!("`{}`", path.display()))
+                .collect();
+            sections.push(format!(
+                "`exclude` in {NAMING_TABLE} in Cargo.toml lists {} path(s) that match no Rust file; remove them: {}",
+                paths.len(),
+                paths.join(", ")
             ));
         }
         formatter.write_str(&sections.join("\n\n"))
@@ -262,23 +335,36 @@ fn report(root: &Path) -> Result<Report> {
     let paths = source_paths(root)?;
     let configuration = configuration(root)?;
 
+    let mut used_exclusions = HashSet::new();
     let mut scans = BTreeMap::new();
-    for path in paths {
-        if is_excluded(&path, &configuration.excluded) {
+    for SourcePath { path, is_utf8 } in paths {
+        if is_excluded(&path) {
             continue;
         }
+        if let Some(exclusion) = configuration
+            .excluded
+            .iter()
+            .find(|excluded| path.starts_with(excluded))
+        {
+            used_exclusions.insert(exclusion);
+            continue;
+        }
+        if !is_utf8 {
+            return Err(Error::new(format!(
+                "Rust path is not UTF-8: {}",
+                path.display()
+            )));
+        }
         let full_path = root.join(&path);
-        let source = match fs::read_to_string(&full_path) {
-            Ok(source) => source,
-            // A tracked file deleted in the working tree has no identifiers to check.
-            Err(error) if error.kind() == std::io::ErrorKind::NotFound => continue,
-            Err(error) => {
-                return Err(Error::new(format!(
-                    "failed to read {}: {error}",
-                    full_path.display()
-                )));
-            }
-        };
+        // A tracked file deleted in the working tree has no identifiers to check; a symbolic link is checked through its target, when that is in the repository.
+        let is_file =
+            fs::symlink_metadata(&full_path).is_ok_and(|metadata| metadata.file_type().is_file());
+        if !is_file {
+            continue;
+        }
+        let source = fs::read_to_string(&full_path).map_err(|error| {
+            Error::new(format!("failed to read {}: {error}", full_path.display()))
+        })?;
         let scan = scan(&source);
         scans.insert(path, (source, scan));
     }
@@ -303,7 +389,7 @@ fn report(root: &Path) -> Result<Report> {
                 allowed_and_used.insert(identifier.as_str());
                 continue;
             }
-            if STANDARD_NAMES.contains(&identifier.as_str()) {
+            if STANDARD_NAMES.contains(&identifier.as_str()) || identifier.starts_with("_mm") {
                 continue;
             }
             let line = line_starts.partition_point(|start| start <= offset);
@@ -329,10 +415,16 @@ fn report(root: &Path) -> Result<Report> {
         let (left, right) = (&left.locations[0], &right.locations[0]);
         (&left.path, left.line, left.column).cmp(&(&right.path, right.line, right.column))
     });
-    report.unused = configuration
+    report.unused_names = configuration
         .allowed
         .keys()
         .filter(|name| !allowed_and_used.contains(name.as_str()))
+        .cloned()
+        .collect();
+    report.unused_paths = configuration
+        .excluded
+        .iter()
+        .filter(|path| !used_exclusions.contains(path))
         .cloned()
         .collect();
     Ok(report)
@@ -344,7 +436,7 @@ fn line_starts(source: &str) -> Vec<usize> {
         .collect()
 }
 
-/// Find the files that only test builds compile: those marked `#![cfg(test)]`, those declared by `#[cfg(test)] mod name;`, and the modules they declare in turn.
+/// Find the files that only test builds compile: those marked `#![cfg(test)]`, those declared by a module that only test builds compile, and the modules they declare in turn.
 fn test_paths(scans: &BTreeMap<PathBuf, (String, SourceScan)>) -> BTreeSet<PathBuf> {
     let mut pending = Vec::new();
     for (path, (_, scan)) in scans {
@@ -372,9 +464,6 @@ fn test_paths(scans: &BTreeMap<PathBuf, (String, SourceScan)>) -> BTreeSet<PathB
 /// The files that can hold `module`, declared in the file at `path`, following the Rust reference's rules for module source paths.
 fn module_paths(path: &Path, module: &ModuleDeclaration) -> Vec<PathBuf> {
     let directory = path.parent().unwrap_or(Path::new(""));
-    if let Some(module_path) = &module.path {
-        return vec![normalize(&directory.join(module_path))];
-    }
     let file_name = path.file_name().unwrap_or_default();
     let owns_directory = ["build.rs", "lib.rs", "main.rs", "mod.rs"]
         .iter()
@@ -385,10 +474,21 @@ fn module_paths(path: &Path, module: &ModuleDeclaration) -> Vec<PathBuf> {
     } else {
         directory.join(path.file_stem().unwrap_or_default())
     };
-    vec![
-        base.join(format!("{}.rs", module.name)),
-        base.join(&module.name).join("mod.rs"),
-    ]
+    let base = module
+        .inline
+        .iter()
+        .fold(base, |base, inline| base.join(inline));
+    match &module.path {
+        // A path attribute outside inline modules is relative to the declaring file's directory; within them, to the directory their names form.
+        Some(module_path) if module.inline.is_empty() => {
+            vec![normalize(&directory.join(module_path))]
+        }
+        Some(module_path) => vec![normalize(&base.join(module_path))],
+        None => vec![
+            base.join(format!("{}.rs", module.name)),
+            base.join(&module.name).join("mod.rs"),
+        ],
+    }
 }
 
 fn normalize(path: &Path) -> PathBuf {
@@ -405,45 +505,65 @@ fn normalize(path: &Path) -> PathBuf {
     normalized
 }
 
-/// Suggest names for an identifier that uses `max`, `min`, `MAX`, or `MIN` as one of its words, or return `None` when it does not.
+fn is_abbreviation(word: &str) -> bool {
+    matches!(word, "max" | "MAX" | "min" | "MIN")
+}
+
+/// Spell out an abbreviated `max` or `min` word.
+fn spelled_out(word: &str) -> &str {
+    match word {
+        "max" | "MAX" => "maximum",
+        "min" | "MIN" => "minimum",
+        word => word,
+    }
+}
+
+/// Suggest names for an identifier that uses `max`, `min`, `MAX`, or `MIN` as one of its underscore-separated words, or return `None` when it does not.
 fn suggestion(identifier: &str) -> Option<String> {
-    let body = identifier.trim_start_matches('_');
-    let leading = &identifier[..identifier.len() - body.len()];
-    let words: Vec<&str> = body.split('_').collect();
+    let start = identifier.trim_start_matches('_');
+    let leading = &identifier[..identifier.len() - start.len()];
+    let body = start.trim_end_matches('_');
+    let trailing = &start[body.len()..];
+    let words: Vec<&str> = body.split('_').filter(|word| !word.is_empty()).collect();
     if words.len() < 2 {
         return None;
     }
-    let index = words
-        .iter()
-        .position(|word| matches!(*word, "max" | "MAX" | "min" | "MIN"))?;
+    let index = words.iter().position(|word| is_abbreviation(word))?;
     let is_maximum = words[index].eq_ignore_ascii_case("max");
     let upper = !body.chars().any(char::is_lowercase);
-    let (before, after) = (&words[..index], &words[index + 1..]);
+    let before: Vec<&str> = words[..index]
+        .iter()
+        .map(|word| spelled_out(word))
+        .collect();
+    let after: Vec<&str> = words[index + 1..]
+        .iter()
+        .map(|word| spelled_out(word))
+        .collect();
     let name = |parts: &[&[&str]]| {
-        let name = format!("{leading}{}", parts.concat().join("_"));
+        let name = format!("{leading}{}{trailing}", parts.concat().join("_"));
         if upper { name.to_uppercase() } else { name }
     };
-    let quantity = quantity(after);
+    let quantity = quantity(&after);
     let quantity: Vec<&str> = quantity.iter().map(String::as_str).collect();
     Some(match (is_maximum, after.is_empty()) {
         (true, false) => format!(
             "use `{}` for a limit, or `{}` for one end of a range",
-            name(&[before, &quantity, &["limit"]]),
-            name(&[before, &["maximum"], after]),
+            name(&[&before, &quantity, &["limit"]]),
+            name(&[&before, &["maximum"], &after]),
         ),
         (true, true) => format!(
             "use `{}` for an observed extreme, or `{}` for a limit",
-            name(&[before, &["maximum"]]),
-            name(&[before, &["limit"]]),
+            name(&[&before, &["maximum"]]),
+            name(&[&before, &["limit"]]),
         ),
         (false, false) => format!(
             "use `{}` for one end of a range, or `{}` for a lower limit",
-            name(&[before, &["minimum"], after]),
-            name(&[before, &["minimum"], &quantity, &["limit"]]),
+            name(&[&before, &["minimum"], &after]),
+            name(&[&before, &["minimum"], &quantity, &["limit"]]),
         ),
         (false, true) => format!(
             "use `{}` for an observed extreme",
-            name(&[before, &["minimum"]])
+            name(&[&before, &["minimum"]])
         ),
     })
 }
@@ -458,16 +578,17 @@ fn quantity(words: &[&str]) -> Vec<String> {
     let measures_text = quantity
         .last()
         .is_some_and(|word| ["line", "string"].contains(&word.to_ascii_lowercase().as_str()));
+    let is_plural = last.len() > 3
+        && last.ends_with('s')
+        && !["ss", "us", "is", "as"]
+            .iter()
+            .any(|ending| last.ends_with(ending))
+        && !SINGULAR_WORDS.contains(&last.as_str());
     match last.as_str() {
         "bytes" if measures_text => quantity.push("length".to_owned()),
         "bytes" => quantity.push("size".to_owned()),
         "len" => quantity.push("length".to_owned()),
-        _ if last.len() > 3
-            && last.ends_with('s')
-            && !["ss", "us", "is"]
-                .iter()
-                .any(|ending| last.ends_with(ending)) =>
-        {
+        _ if is_plural => {
             let singular = match last.strip_suffix("ies") {
                 Some(stem) => format!("{stem}y"),
                 None => last[..last.len() - 1].to_owned(),
@@ -483,16 +604,18 @@ fn quantity(words: &[&str]) -> Vec<String> {
 #[derive(Debug, Default, PartialEq)]
 struct ModuleDeclaration {
     name: String,
-    /// The `#[path]` attribute's value, relative to the declaring file's directory.
+    /// The names of the inline modules that enclose the declaration.
+    inline: Vec<String>,
+    /// The `#[path]` attribute's value.
     path: Option<String>,
     is_test: bool,
 }
 
 #[derive(Debug, Default)]
 struct SourceScan {
-    /// Identifiers outside test items, comments, literals, and attributes, with the byte offset of each.
+    /// Identifiers outside test code, comments, literals, and attributes, with the byte offset of each.
     identifiers: Vec<(String, usize)>,
-    /// Out-of-line `mod name;` declarations at the top level of the file.
+    /// Out-of-line `mod name;` declarations at module level, including within inline modules.
     modules: Vec<ModuleDeclaration>,
     /// Whether the file is marked `#![cfg(test)]`.
     is_test: bool,
@@ -565,10 +688,63 @@ fn closing(tokens: &[Token<'_>], open: usize) -> usize {
     tokens.len()
 }
 
-/// Find where the item, statement, field, variant, or match arm starting at `start` ends: after its closing brace or semicolon, or, for one that does not begin with an item keyword, after a comma, or before a delimiter that closes its enclosing group.
-fn item_end(tokens: &[Token<'_>], start: usize) -> usize {
-    let is_item =
-        tokens[start].kind == TokenKind::Ident && ITEM_KEYWORDS.contains(&tokens[start].text);
+/// The index after a `pub` or `pub(...)` visibility at `start`, or `start` when there is none.
+fn after_visibility(tokens: &[Token<'_>], start: usize) -> usize {
+    if !tokens[start].is_identifier("pub") {
+        return start;
+    }
+    match tokens.get(start + 1) {
+        Some(token) if token.kind == TokenKind::OpenParen => closing(tokens, start + 1) + 1,
+        _ => start + 1,
+    }
+}
+
+/// Whether `token`, following a closing brace, continues the expression the brace ended.
+fn continues_expression(token: Option<&Token<'_>>) -> bool {
+    token.is_some_and(|token| {
+        matches!(
+            token.kind,
+            TokenKind::Dot
+                | TokenKind::Question
+                | TokenKind::Plus
+                | TokenKind::Slash
+                | TokenKind::Percent
+                | TokenKind::Caret
+                | TokenKind::Or
+                | TokenKind::Eq
+                | TokenKind::Lt
+                | TokenKind::Gt
+        ) || token.is_identifier("else")
+            || token.is_identifier("as")
+    })
+}
+
+#[derive(Clone, Copy, PartialEq)]
+enum ItemShape {
+    /// An item that ends at its closing brace or semicolon.
+    Item,
+    /// A declaration or statement that ends at its semicolon.
+    Statement,
+    /// A const generic parameter, which ends at a comma or the closing angle bracket.
+    GenericParameter,
+    /// A field, variant, match arm, or expression, which ends at a comma, a semicolon, or the end of a block that the next token does not continue.
+    Expression,
+}
+
+/// Find where the code starting at `start` that an attribute applies to ends, given the kind of the token before the attribute.
+fn item_end(tokens: &[Token<'_>], start: usize, previous: Option<TokenKind>) -> usize {
+    let keyword = tokens
+        .get(after_visibility(tokens, start))
+        .filter(|token| token.kind == TokenKind::Ident)
+        .map(|token| token.text);
+    let shape = match keyword {
+        Some("const") if matches!(previous, Some(TokenKind::Lt | TokenKind::Comma)) => {
+            ItemShape::GenericParameter
+        }
+        Some(keyword) if STATEMENT_KEYWORDS.contains(&keyword) => ItemShape::Statement,
+        Some(keyword) if ITEM_KEYWORDS.contains(&keyword) => ItemShape::Item,
+        _ => ItemShape::Expression,
+    };
     let mut depth = 0usize;
     for (index, token) in tokens.iter().enumerate().skip(start) {
         match token.kind {
@@ -578,34 +754,50 @@ fn item_end(tokens: &[Token<'_>], start: usize) -> usize {
                     return index;
                 }
                 depth -= 1;
-                if depth == 0 && kind == TokenKind::CloseBrace {
+                let ends = match shape {
+                    ItemShape::Item => true,
+                    ItemShape::Expression => !continues_expression(tokens.get(index + 1)),
+                    ItemShape::Statement | ItemShape::GenericParameter => false,
+                };
+                if depth == 0 && kind == TokenKind::CloseBrace && ends {
                     return index + 1;
                 }
             }
             TokenKind::Semi if depth == 0 => return index + 1,
-            TokenKind::Comma if depth == 0 && !is_item => return index + 1,
+            TokenKind::Comma
+                if depth == 0
+                    && matches!(shape, ItemShape::Expression | ItemShape::GenericParameter) =>
+            {
+                return index + 1;
+            }
+            TokenKind::Gt if depth == 0 && shape == ItemShape::GenericParameter => return index,
             _ => {}
         }
     }
     tokens.len()
 }
 
-/// Return the name token of an out-of-line module declared at `start`, as in `pub(crate) mod name;`, and the index after the declaration.
-fn module_declaration<'a>(tokens: &[Token<'a>], start: usize) -> Option<(Token<'a>, usize)> {
-    let mut index = start;
-    if tokens[index].is_identifier("pub") {
-        index += 1;
-        if tokens.get(index)?.kind == TokenKind::OpenParen {
-            index = closing(tokens, index) + 1;
-        }
-    }
+/// A module item: `mod name;` or the opening of `mod name { ... }`.
+enum ModuleItem<'a> {
+    /// An out-of-line module, with the index after its semicolon.
+    OutOfLine(Token<'a>, usize),
+    /// An inline module, with the index of its opening brace.
+    Inline(Token<'a>, usize),
+}
+
+/// Recognize a module item, with an optional visibility, at `start`.
+fn module_item<'a>(tokens: &[Token<'a>], start: usize) -> Option<ModuleItem<'a>> {
+    let index = after_visibility(tokens, start);
     match tokens.get(index..index + 3)? {
-        [keyword, name, semicolon]
+        [keyword, name, next]
             if keyword.is_identifier("mod")
-                && matches!(name.kind, TokenKind::Ident | TokenKind::RawIdent)
-                && semicolon.kind == TokenKind::Semi =>
+                && matches!(name.kind, TokenKind::Ident | TokenKind::RawIdent) =>
         {
-            Some((*name, index + 3))
+            match next.kind {
+                TokenKind::Semi => Some(ModuleItem::OutOfLine(*name, index + 3)),
+                TokenKind::OpenBrace => Some(ModuleItem::Inline(*name, index + 2)),
+                _ => None,
+            }
         }
         _ => None,
     }
@@ -615,7 +807,7 @@ fn identifier_name(text: &str) -> &str {
     text.strip_prefix("r#").unwrap_or(text)
 }
 
-/// Split `tokens` at the commas outside any delimiters.
+/// Split `tokens` at the commas outside any delimiters, dropping empty arguments such as the one after a trailing comma.
 fn arguments<'a, 'b>(tokens: &'b [Token<'a>]) -> Vec<&'b [Token<'a>]> {
     let mut arguments = Vec::new();
     let mut depth = 0usize;
@@ -631,49 +823,116 @@ fn arguments<'a, 'b>(tokens: &'b [Token<'a>]) -> Vec<&'b [Token<'a>]> {
         }
     }
     arguments.push(&tokens[start..]);
+    arguments.retain(|argument| !argument.is_empty());
     arguments
 }
 
-/// Whether a `cfg` predicate holds only in test builds: `test`, or `all(...)` with such a predicate among its arguments.
+/// Whether the `cfg` predicate in `tokens` holds only in test builds: `test`, `all(...)` with such a predicate among its arguments, or `any(...)` whose arguments are all such predicates.
 fn is_test_predicate(tokens: &[Token<'_>]) -> bool {
     match tokens {
         [only] => only.is_identifier("test"),
-        [all, open, predicates @ .., close]
-            if all.is_identifier("all")
-                && open.kind == TokenKind::OpenParen
-                && close.kind == TokenKind::CloseParen =>
+        [operator, open, predicates @ .., close]
+            if open.kind == TokenKind::OpenParen && close.kind == TokenKind::CloseParen =>
         {
-            arguments(predicates).into_iter().any(is_test_predicate)
+            let predicates = arguments(predicates);
+            if operator.is_identifier("all") {
+                predicates.into_iter().any(is_test_predicate)
+            } else if operator.is_identifier("any") {
+                !predicates.is_empty() && predicates.into_iter().all(is_test_predicate)
+            } else {
+                false
+            }
         }
         _ => false,
     }
 }
 
-/// What an attribute's contents, between its brackets, mean for the check.
-fn attribute(tokens: &[Token<'_>]) -> (bool, Option<String>) {
+/// What an attribute means for the check.
+#[derive(Debug, Default, PartialEq)]
+struct Attribute {
+    /// Whether the attribute limits what it applies to to test builds, as `#[cfg(test)]`, `#[test]`, and `#[bench]` do.
+    is_test: bool,
+    /// The value of a `#[path = "..."]` attribute.
+    path: Option<String>,
+}
+
+/// Interpret an attribute's contents, between its brackets.
+fn attribute(tokens: &[Token<'_>]) -> Attribute {
     match tokens {
         [cfg, open, predicate @ .., close]
             if cfg.is_identifier("cfg")
                 && open.kind == TokenKind::OpenParen
                 && close.kind == TokenKind::CloseParen =>
         {
-            (is_test_predicate(predicate), None)
+            Attribute {
+                is_test: matches!(arguments(predicate).as_slice(), [only] if is_test_predicate(only)),
+                path: None,
+            }
         }
-        [path, equals, value]
-            if path.is_identifier("path")
-                && equals.kind == TokenKind::Eq
-                && matches!(
-                    value.kind,
-                    TokenKind::Literal {
-                        kind: LiteralKind::Str { terminated: true },
-                        ..
-                    }
-                ) =>
-        {
-            (false, Some(value.text[1..value.text.len() - 1].to_owned()))
+        [path, equals, value] if path.is_identifier("path") && equals.kind == TokenKind::Eq => {
+            Attribute {
+                is_test: false,
+                path: string_literal(value),
+            }
         }
-        _ => (false, None),
+        _ => {
+            // A test or benchmark attribute, such as `#[test]` or `#[tokio::test(flavor = "multi_thread")]`: a path whose last segment is `test` or `bench`, optionally followed by arguments.
+            let path_length = tokens
+                .iter()
+                .position(|token| token.kind == TokenKind::OpenParen)
+                .unwrap_or(tokens.len());
+            let is_path = tokens[..path_length]
+                .iter()
+                .all(|token| matches!(token.kind, TokenKind::Ident | TokenKind::Colon));
+            let is_test = is_path
+                && tokens[..path_length]
+                    .last()
+                    .is_some_and(|last| last.is_identifier("test") || last.is_identifier("bench"));
+            Attribute {
+                is_test,
+                path: None,
+            }
+        }
     }
+}
+
+/// The value of a terminated, unprefixed string literal, plain or raw, without processing escapes.
+fn string_literal(token: &Token<'_>) -> Option<String> {
+    match token.kind {
+        TokenKind::Literal {
+            kind: LiteralKind::Str { terminated: true },
+            ..
+        } => Some(token.text[1..token.text.len() - 1].to_owned()),
+        TokenKind::Literal {
+            kind: LiteralKind::RawStr {
+                n_hashes: Some(hashes),
+            },
+            ..
+        } => {
+            let hashes = usize::from(hashes);
+            Some(token.text[2 + hashes..token.text.len() - 1 - hashes].to_owned())
+        }
+        _ => None,
+    }
+}
+
+/// An inline module being scanned.
+struct InlineModule {
+    name: String,
+    /// The brace depth of the module's contents.
+    depth: usize,
+    is_test: bool,
+}
+
+/// Attributes waiting for the code they apply to.
+#[derive(Default)]
+struct PendingAttributes {
+    is_test: bool,
+    path: Option<String>,
+    /// The kind of the token before the first of the attributes.
+    previous: Option<TokenKind>,
+    /// Whether an outer attribute has been read since the last code token.
+    started: bool,
 }
 
 /// Collect the identifiers of non-test code in `source`, and its module declarations.
@@ -681,53 +940,89 @@ fn scan(source: &str) -> SourceScan {
     let tokens = tokens(source);
     let mut scan = SourceScan::default();
     let mut depth = 0usize;
-    let mut is_test_item = false;
-    let mut module_path = None;
+    let mut modules: Vec<InlineModule> = Vec::new();
+    let mut pending = PendingAttributes::default();
     let mut index = 0;
     while let Some(token) = tokens.get(index) {
+        let in_test = scan.is_test || modules.iter().any(|module| module.is_test);
+        let module_depth = modules.last().map_or(0, |module| module.depth);
+
         let inner = tokens.get(index + 1).map(|token| token.kind) == Some(TokenKind::Bang);
         let open = index + 1 + usize::from(inner);
         if token.kind == TokenKind::Pound
             && tokens.get(open).map(|token| token.kind) == Some(TokenKind::OpenBracket)
         {
             let close = closing(&tokens, open);
-            let (is_test, path) = attribute(&tokens[open + 1..close]);
+            let attribute = attribute(&tokens[open + 1..close]);
             if inner {
-                scan.is_test |= is_test && depth == 0;
+                if attribute.is_test && depth == module_depth {
+                    match modules.last_mut() {
+                        Some(module) => module.is_test = true,
+                        None => scan.is_test = true,
+                    }
+                }
             } else {
-                is_test_item |= is_test;
-                module_path = path.or(module_path);
+                if !pending.started {
+                    pending.previous = index.checked_sub(1).map(|previous| tokens[previous].kind);
+                    pending.started = true;
+                }
+                pending.is_test |= attribute.is_test;
+                pending.path = attribute.path.or(pending.path);
             }
             index = close + 1;
             continue;
         }
-        let module = (depth == 0 || is_test_item)
-            .then(|| module_declaration(&tokens, index))
-            .flatten();
-        if let Some((name, end)) = module {
-            scan.modules.push(ModuleDeclaration {
-                name: identifier_name(name.text).to_owned(),
-                path: module_path.take(),
-                is_test: is_test_item,
-            });
-            if !is_test_item {
+
+        if depth == module_depth
+            && let Some(item) = module_item(&tokens, index)
+        {
+            let is_test = in_test || pending.is_test;
+            let (name, next) = match item {
+                ModuleItem::OutOfLine(name, end) => {
+                    scan.modules.push(ModuleDeclaration {
+                        name: identifier_name(name.text).to_owned(),
+                        inline: modules.iter().map(|module| module.name.clone()).collect(),
+                        path: pending.path.take(),
+                        is_test,
+                    });
+                    (name, end)
+                }
+                ModuleItem::Inline(name, open) => {
+                    depth += 1;
+                    modules.push(InlineModule {
+                        name: identifier_name(name.text).to_owned(),
+                        depth,
+                        is_test,
+                    });
+                    (name, open + 1)
+                }
+            };
+            if !is_test {
                 scan.identifiers
                     .push((identifier_name(name.text).to_owned(), name.start));
             }
-            is_test_item = false;
-            index = end;
+            pending = PendingAttributes::default();
+            index = next;
             continue;
         }
-        if is_test_item {
-            is_test_item = false;
-            module_path = None;
-            index = item_end(&tokens, index);
+
+        if pending.is_test && !in_test {
+            index = item_end(&tokens, index, pending.previous);
+            pending = PendingAttributes::default();
             continue;
         }
+        pending.is_test = false;
+        pending.started = false;
+
         match token.kind {
             kind if is_open(kind) => depth += 1,
-            kind if is_close(kind) => depth = depth.saturating_sub(1),
-            TokenKind::Ident | TokenKind::RawIdent => scan
+            kind if is_close(kind) => {
+                depth = depth.saturating_sub(1);
+                while modules.last().is_some_and(|module| module.depth > depth) {
+                    modules.pop();
+                }
+            }
+            TokenKind::Ident | TokenKind::RawIdent if !in_test => scan
                 .identifiers
                 .push((identifier_name(token.text).to_owned(), token.start)),
             _ => {}
@@ -736,7 +1031,7 @@ fn scan(source: &str) -> SourceScan {
             token.kind,
             TokenKind::Semi | TokenKind::OpenBrace | TokenKind::CloseBrace
         ) {
-            module_path = None;
+            pending.path = None;
         }
         index += 1;
     }
