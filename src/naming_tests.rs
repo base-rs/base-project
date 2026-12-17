@@ -174,6 +174,10 @@ fn counts_only_plural_words() {
         ("max_status", "status_limit"),
         ("max_axis", "axis_limit"),
         ("max_bus", "bus_limit"),
+        ("max_matches", "match_count_limit"),
+        ("max_boxes", "box_count_limit"),
+        ("max_addresses", "address_count_limit"),
+        ("max_wishes", "wish_count_limit"),
     ] {
         assert!(
             suggestion(name).unwrap().contains(&format!("`{limit}`")),
@@ -317,6 +321,21 @@ fn g(x: u8) {
 unsafe impl Send for X { fn max_unsafe() {} }
 #[cfg(test)]
 pub fn max_public() {}
+#[cfg(test)]
+const fn helper() -> u8 { 1 }
+fn max_after_const_fn() {}
+impl X {
+    #[cfg(test)]
+    pub const unsafe fn for_tests() -> Self { X }
+    fn max_method() {}
+}
+#[cfg(test)]
+const { assert!(true) }
+fn max_after_const_block() {}
+cfg_if::cfg_if! {
+    if #[cfg(test)] { fn a() {} } else { fn max_live() {} }
+}
+fn t<#[cfg(test)] T>() { max_type_parameter(); }
 "#;
     assert_eq!(
         flagged(source),
@@ -327,7 +346,12 @@ pub fn max_public() {}
             "max_body",
             "max_generic_end",
             "max_arm",
-            "max_statement"
+            "max_statement",
+            "max_after_const_fn",
+            "max_method",
+            "max_after_const_block",
+            "max_live",
+            "max_type_parameter",
         ]
     );
 }
@@ -476,6 +500,10 @@ fn tolerates_incomplete_sources() {
     );
     assert_eq!(identifiers("#[cfg(test)]"), Vec::<String>::new());
     assert_eq!(identifiers("#[path = r#\"a.rs"), Vec::<String>::new());
+    assert_eq!(
+        scan("#[path = \"x.rs\"\u{e9}] mod x;").modules,
+        [module("x", None, false)]
+    );
     assert_eq!(identifiers("mod a"), ["mod", "a"]);
     assert_eq!(identifiers("mod a b"), ["mod", "a", "b"]);
 }
@@ -622,6 +650,10 @@ fn rejects_malformed_configuration() {
             "lists `size_limit`, which the check does not flag; remove it",
         ),
         (
+            "[workspace.metadata.bake.naming.allow]\nmax_by_key = 'std'\n",
+            "lists `max_by_key`, which the check does not flag; remove it",
+        ),
+        (
             "[workspace.metadata.bake]\nnaming = 1\n",
             "[workspace.metadata.bake.naming] must be a table",
         ),
@@ -695,14 +727,22 @@ fn reports_each_identifier_with_its_uses_and_a_suggested_name() {
 #[test]
 fn reports_unused_exclusions_and_accepts_intrinsics() {
     let repository = Repository::new(
-        "[workspace.metadata.bake.naming]\nexclude = ['crates/fixtures', 'crates/gone']\n",
+        "[workspace.metadata.bake.naming]\nexclude = ['crates', 'crates/fixtures', 'tests/fixtures', 'crates/gone']\n",
     );
     repository.write("crates/fixtures/src/lib.rs", "fn max_fixture() {}\n");
-    repository.write("src/lib.rs", "fn f() { _mm_max_epu8(); }\n");
+    repository.write("tests/fixtures/a.rs", "fn max_fixture() {}\n");
+    repository.write(
+        "src/lib.rs",
+        "fn f() { _mm_max_epu8(); _mm256_min_ps(); _mmio_max_size(); }\n",
+    );
     let error = check(repository.root()).unwrap_err().to_string();
-    assert_eq!(
-        error,
-        "`exclude` in [workspace.metadata.bake.naming] in Cargo.toml lists 1 path(s) that match no Rust file; remove them: `crates/gone`"
+    assert!(error.contains("`_mmio_max_size`"), "{error}");
+    assert!(!error.contains("_mm_max_epu8"), "{error}");
+    assert!(
+        error.ends_with(
+            "`exclude` in [workspace.metadata.bake.naming] in Cargo.toml lists 1 path(s) that match no Rust file; remove them: `crates/gone`"
+        ),
+        "{error}"
     );
 }
 

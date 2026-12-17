@@ -14,7 +14,7 @@ use std::process::Command;
 /// Directories whose Rust files are tests, benchmarks, examples, fuzz targets, or build output, wherever they appear.
 const EXCLUDED_DIRECTORIES: [&str; 5] = ["benches", "examples", "fuzz", "target", "tests"];
 
-/// Names from the Rust standard library, which callers cannot rename. Architecture intrinsics, whose names begin with `_mm`, are accepted as well.
+/// Names from the Rust standard library, which callers cannot rename.
 const STANDARD_NAMES: [&str; 15] = [
     "MAX_10_EXP",
     "MAX_EXP",
@@ -49,6 +49,9 @@ const ITEM_KEYWORDS: [&str; 10] = [
 
 /// Keywords that begin a declaration or statement ending only at its semicolon.
 const STATEMENT_KEYWORDS: [&str; 5] = ["const", "let", "static", "type", "use"];
+
+/// Prefixes of x86 architecture intrinsics, such as `_mm_max_epu8`.
+const INTRINSIC_PREFIXES: [&str; 3] = ["_mm_", "_mm256_", "_mm512_"];
 
 /// Plural-looking words that do not name a count of items.
 const SINGULAR_WORDS: [&str; 2] = ["series", "species"];
@@ -132,7 +135,7 @@ fn parse_configuration(manifest: &str) -> std::result::Result<Configuration, Str
                                 "{ALLOW_TABLE} must give a reason for `{name}` as a non-empty string"
                             )
                         })?;
-                    if suggestion(name).is_none() {
+                    if suggestion(name).is_none() || is_standard(name) {
                         return Err(format!(
                             "{ALLOW_TABLE} lists `{name}`, which the check does not flag; remove it"
                         ));
@@ -338,15 +341,14 @@ fn report(root: &Path) -> Result<Report> {
     let mut used_exclusions = HashSet::new();
     let mut scans = BTreeMap::new();
     for SourcePath { path, is_utf8 } in paths {
-        if is_excluded(&path) {
-            continue;
+        let mut is_configured_exclusion = false;
+        for exclusion in &configuration.excluded {
+            if path.starts_with(exclusion) {
+                used_exclusions.insert(exclusion);
+                is_configured_exclusion = true;
+            }
         }
-        if let Some(exclusion) = configuration
-            .excluded
-            .iter()
-            .find(|excluded| path.starts_with(excluded))
-        {
-            used_exclusions.insert(exclusion);
+        if is_configured_exclusion || is_excluded(&path) {
             continue;
         }
         if !is_utf8 {
@@ -356,7 +358,7 @@ fn report(root: &Path) -> Result<Report> {
             )));
         }
         let full_path = root.join(&path);
-        // A tracked file deleted in the working tree has no identifiers to check; a symbolic link is checked through its target, when that is in the repository.
+        // A tracked file deleted in the working tree has no identifiers to check, and a symbolic link is skipped: its target is checked itself when it is a Rust file in the repository.
         let is_file =
             fs::symlink_metadata(&full_path).is_ok_and(|metadata| metadata.file_type().is_file());
         if !is_file {
@@ -389,7 +391,7 @@ fn report(root: &Path) -> Result<Report> {
                 allowed_and_used.insert(identifier.as_str());
                 continue;
             }
-            if STANDARD_NAMES.contains(&identifier.as_str()) || identifier.starts_with("_mm") {
+            if is_standard(identifier) {
                 continue;
             }
             let line = line_starts.partition_point(|start| start <= offset);
@@ -505,6 +507,14 @@ fn normalize(path: &Path) -> PathBuf {
     normalized
 }
 
+/// Whether `identifier` is a name from the Rust standard library that the check accepts.
+fn is_standard(identifier: &str) -> bool {
+    STANDARD_NAMES.contains(&identifier)
+        || INTRINSIC_PREFIXES
+            .iter()
+            .any(|prefix| identifier.starts_with(prefix))
+}
+
 fn is_abbreviation(word: &str) -> bool {
     matches!(word, "max" | "MAX" | "min" | "MIN")
 }
@@ -589,9 +599,15 @@ fn quantity(words: &[&str]) -> Vec<String> {
         "bytes" => quantity.push("size".to_owned()),
         "len" => quantity.push("length".to_owned()),
         _ if is_plural => {
-            let singular = match last.strip_suffix("ies") {
-                Some(stem) => format!("{stem}y"),
-                None => last[..last.len() - 1].to_owned(),
+            let singular = if let Some(stem) = last.strip_suffix("ies") {
+                format!("{stem}y")
+            } else if ["ches", "shes", "sses", "xes"]
+                .iter()
+                .any(|ending| last.ends_with(ending))
+            {
+                last[..last.len() - 2].to_owned()
+            } else {
+                last[..last.len() - 1].to_owned()
             };
             quantity.push(singular);
             quantity.push("count".to_owned());
@@ -699,8 +715,8 @@ fn after_visibility(tokens: &[Token<'_>], start: usize) -> usize {
     }
 }
 
-/// Whether `token`, following a closing brace, continues the expression the brace ended.
-fn continues_expression(token: Option<&Token<'_>>) -> bool {
+/// Whether `token`, following a closing brace, continues the expression the brace ended; `else` does only when the code has an `if` of its own, unlike a `cfg_if!` branch.
+fn continues_expression(token: Option<&Token<'_>>, has_if: bool) -> bool {
     token.is_some_and(|token| {
         matches!(
             token.kind,
@@ -714,7 +730,7 @@ fn continues_expression(token: Option<&Token<'_>>) -> bool {
                 | TokenKind::Eq
                 | TokenKind::Lt
                 | TokenKind::Gt
-        ) || token.is_identifier("else")
+        ) || (has_if && token.is_identifier("else"))
             || token.is_identifier("as")
     })
 }
@@ -725,7 +741,7 @@ enum ItemShape {
     Item,
     /// A declaration or statement that ends at its semicolon.
     Statement,
-    /// A const generic parameter, which ends at a comma or the closing angle bracket.
+    /// A generic parameter, which ends at a comma or the closing angle bracket.
     GenericParameter,
     /// A field, variant, match arm, or expression, which ends at a comma, a semicolon, or the end of a block that the next token does not continue.
     Expression,
@@ -733,20 +749,33 @@ enum ItemShape {
 
 /// Find where the code starting at `start` that an attribute applies to ends, given the kind of the token before the attribute.
 fn item_end(tokens: &[Token<'_>], start: usize, previous: Option<TokenKind>) -> usize {
-    let keyword = tokens
-        .get(after_visibility(tokens, start))
-        .filter(|token| token.kind == TokenKind::Ident)
-        .map(|token| token.text);
+    let keyword_index = after_visibility(tokens, start);
+    let word = |index: usize| {
+        tokens
+            .get(index)
+            .filter(|token| token.kind == TokenKind::Ident)
+            .map(|token| token.text)
+    };
+    let keyword = word(keyword_index);
+    // A `const fn` or `const unsafe fn` is an item, as is a `const { ... }` block.
+    let is_const_item = keyword == Some("const")
+        && (word(keyword_index + 1).is_some_and(|next| ITEM_KEYWORDS.contains(&next))
+            || tokens
+                .get(keyword_index + 1)
+                .is_some_and(|next| next.kind == TokenKind::OpenBrace));
     let shape = match keyword {
-        Some("const") if matches!(previous, Some(TokenKind::Lt | TokenKind::Comma)) => {
-            ItemShape::GenericParameter
-        }
+        // A comma also separates fields and match arms, so only a `const` parameter is recognized after one; after `<`, any attributed code is a generic parameter.
+        _ if previous == Some(TokenKind::Lt) => ItemShape::GenericParameter,
+        Some("const") if previous == Some(TokenKind::Comma) => ItemShape::GenericParameter,
+        _ if is_const_item => ItemShape::Item,
         Some(keyword) if STATEMENT_KEYWORDS.contains(&keyword) => ItemShape::Statement,
         Some(keyword) if ITEM_KEYWORDS.contains(&keyword) => ItemShape::Item,
         _ => ItemShape::Expression,
     };
     let mut depth = 0usize;
+    let mut has_if = false;
     for (index, token) in tokens.iter().enumerate().skip(start) {
+        has_if |= depth == 0 && token.is_identifier("if");
         match token.kind {
             kind if is_open(kind) => depth += 1,
             kind if is_close(kind) => {
@@ -756,7 +785,7 @@ fn item_end(tokens: &[Token<'_>], start: usize, previous: Option<TokenKind>) -> 
                 depth -= 1;
                 let ends = match shape {
                     ItemShape::Item => true,
-                    ItemShape::Expression => !continues_expression(tokens.get(index + 1)),
+                    ItemShape::Expression => !continues_expression(tokens.get(index + 1), has_if),
                     ItemShape::Statement | ItemShape::GenericParameter => false,
                 };
                 if depth == 0 && kind == TokenKind::CloseBrace && ends {
@@ -896,9 +925,12 @@ fn attribute(tokens: &[Token<'_>]) -> Attribute {
     }
 }
 
-/// The value of a terminated, unprefixed string literal, plain or raw, without processing escapes.
+/// The value of a terminated, unprefixed, unsuffixed string literal, plain or raw, without processing escapes.
 fn string_literal(token: &Token<'_>) -> Option<String> {
     match token.kind {
+        TokenKind::Literal { suffix_start, .. } if suffix_start as usize != token.text.len() => {
+            None
+        }
         TokenKind::Literal {
             kind: LiteralKind::Str { terminated: true },
             ..
