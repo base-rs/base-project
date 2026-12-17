@@ -88,6 +88,40 @@ Use the `base-project-testing` skill for organization-wide testing expectations.
 
 Use `cargo bake cargo:setup:workflow` to generate `.github/workflows/publish.yml` from the canonical Bake Cargo template. The workflow runs `cargo:release:detect` and `cargo:release` for release checks, then `cargo:publish:pending` and `cargo:release:publish` after merge through the configured `crates-io` environment. Follow the `base-project-releasing` skill for the standard workflow and task-provider requirements, and the `bake-test` context for test workflow and task details.
 
+## Naming check
+
+`cargo bake naming:check` fails when non-test Rust code abbreviates `maximum` or `minimum` to `max` or `min` in an identifier, such as `max_size`, `latency_min`, or `DEFAULT_MAX_SIZE`, which the Source naming section of the conventions rules out. It lists each identifier once, at its first use, with its other uses and suggested names following the conventions' numeric bound vocabulary, so `max_head_bytes` suggests `head_size_limit`, or `maximum_head_bytes` for one end of a range.
+
+The task reads the repository's tracked and untracked but not ignored `*.rs` files. It skips files under `tests/`, `benches/`, `examples/`, `fuzz/`, and `target/` directories and under `results/` within `benchmarks/`; files marked `#![cfg(test)]` or declared by a `#[cfg(test)]` module, and the modules they declare; items, fields, and match arms marked `#[cfg(test)]` or `#[cfg(all(test, ...))]`; and comments, string literals, and attributes. Names from the Rust standard library, such as `max_by_key`, `fetch_max`, and `f64::MIN_POSITIVE`, are accepted.
+
+Keep a name that comes from outside the repository, such as a libc field, a specification's term, or a dependency's method, by listing it in the workspace `Cargo.toml` with the reason. Exclude further paths, relative to the workspace root, such as a test-fixtures crate, with `exclude`:
+
+```toml
+[workspace.metadata.bake.naming]
+exclude = ["crates/fixtures"]
+
+[workspace.metadata.bake.naming.allow]
+rlim_max = "The field of libc's `rlimit`."
+max_virtqueue_pairs = "The virtio network device configuration field."
+```
+
+The task fails on an entry that no checked file uses, so the list does not outlive the names it explains. To run the check in pull requests, add a `naming` job to `test.yml` and to the `needs` of its `test-result` aggregate:
+
+```yaml
+  naming:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions-rust-lang/setup-rust-toolchain@v2
+        with:
+          cache-shared-key: naming-cargo-bake-v1
+      - name: Install Bake launcher
+        run: cargo install cargo-bake --locked
+      - name: Check numeric bound names
+        run: cargo bake --locked naming:check
+```
+
 ## Work on the project
 
 Keep the root `readme.md` concise and human-focused. Use the project context and Rust interface documentation for detailed implementation guidance. Run the project's checks before opening a pull request, and write its title as the release note, following the `base-project-pull-requests` skill.

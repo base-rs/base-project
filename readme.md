@@ -27,6 +27,8 @@ In `bake/Cargo.toml`, prefix the version selected by Cargo with `>=` to make it 
 
 This adds the standard Cargo, release, license, Readme, Markdown, agent-context, and testing tasks, including `test` and `test:external`. It also registers a version-bump hook that updates the project's standard files and the license headers of its Rust files; `license:check` verifies in pull request CI that the hook would not change `license.md` or any Rust file's header.
 
+It also provides `naming:check`, which fails when non-test Rust code abbreviates `maximum` or `minimum` to `max` or `min` in an identifier, apart from names that come from outside the repository, listed with their reasons in `Cargo.toml`. The [repository setup skill](context/setup.md#naming-check) explains its configuration and the workflow job that runs it.
+
 It also includes `base-design`, which provides the `design/*.md` convention and the `base-design-author` and `base-design-review` skills. Capture specific project requirements, consider them before implementation, and validate them during pull request review. `base-design` contributes guidance and skills without adding Bake tasks.
 
 It also includes `base-security`, which provides the `security/` audit and advisory record formats and the `base-security-audit` and `base-security-advisory` skills. Record which files were reviewed for security issues at which revision, so later audits review only what changed, and take vulnerabilities from private report to published advisory. Like `base-design`, it contributes guidance and skills without adding Bake tasks.

@@ -180,7 +180,9 @@ dependencies = [
  "bake-test",
  "base-design",
  "base-security",
+ "ra-ap-rustc_lexer",
  "tempfile",
+ "toml_edit",
 ]
 
 [[package]]
