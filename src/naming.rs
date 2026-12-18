@@ -589,8 +589,7 @@ fn suggestion(identifier: &str) -> Option<String> {
     })
 }
 
-/// Plurals that name the elements of a line, string, or queue, rather than
-/// other things it has, such as a queue's workers.
+/// Plurals that name the elements of a line, string, or queue, rather than other things it has, such as a queue's workers.
 const SEQUENCE_ELEMENTS: [&str; 5] = ["chars", "characters", "elements", "entries", "items"];
 
 /// Name the quantity that `words` measure, using the conventions' vocabulary: `size` for bytes, `length` for the number of elements in a sequence, and `count` for a number of items that do not form one. `len`, the bytes of a line or string, and the elements of a line, string, or queue named by a plural such as `queue_entries` or `line_chars` are a length; other bytes, such as a queue's, are a size, and other plurals, such as `queue_workers`, are a count.
