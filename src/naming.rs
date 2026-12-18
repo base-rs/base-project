@@ -589,16 +589,19 @@ fn suggestion(identifier: &str) -> Option<String> {
     })
 }
 
-/// Name the quantity that `words` measure, using the conventions' vocabulary: `size` for bytes, `length` for the number of elements in a sequence, here `len` and the bytes of a line or string, and `count` for a plural number of items. The words cannot tell whether other items form a sequence, such as the entries of a queue, so a plural is always a count.
+/// Name the quantity that `words` measure, using the conventions' vocabulary: `size` for bytes, `length` for the number of elements in a sequence, and `count` for a number of items that do not form one. `len`, the bytes of a line or string, and a plural after `line`, `string`, or `queue`, such as `queue_entries`, are a length; other bytes, such as a queue's, are a size, and other plurals are a count.
 fn quantity(words: &[&str]) -> Vec<String> {
     let mut quantity: Vec<String> = words.iter().map(|word| (*word).to_owned()).collect();
     let Some(last) = quantity.pop() else {
         return quantity;
     };
     let last = last.to_ascii_lowercase();
-    let measures_text = quantity
-        .last()
-        .is_some_and(|word| ["line", "string"].contains(&word.to_ascii_lowercase().as_str()));
+    let previous = quantity.last().map(|word| word.to_ascii_lowercase());
+    // A line or string is a sequence of bytes, so its bytes are its length.
+    let is_text = previous
+        .as_deref()
+        .is_some_and(|word| ["line", "string"].contains(&word));
+    let is_sequence = is_text || previous.as_deref() == Some("queue");
     let is_plural = last.len() > 3
         && last.ends_with('s')
         && !["ss", "us", "is", "as"]
@@ -606,9 +609,10 @@ fn quantity(words: &[&str]) -> Vec<String> {
             .any(|ending| last.ends_with(ending))
         && !SINGULAR_WORDS.contains(&last.as_str());
     match last.as_str() {
-        "bytes" if measures_text => quantity.push("length".to_owned()),
+        "bytes" if is_text => quantity.push("length".to_owned()),
         "bytes" => quantity.push("size".to_owned()),
         "len" => quantity.push("length".to_owned()),
+        _ if is_plural && is_sequence => quantity.push("length".to_owned()),
         _ if is_plural => {
             let irregular = IRREGULAR_PLURALS
                 .iter()

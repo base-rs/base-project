@@ -103,6 +103,22 @@ fn suggests_limits_and_range_ends_for_maximum_prefixes() {
         "use `length_limit` for a limit, or `maximum_len` for one end of a range"
     );
     assert_eq!(
+        suggestion("max_line_chars").unwrap(),
+        "use `line_length_limit` for a limit, or `maximum_line_chars` for one end of a range"
+    );
+    assert_eq!(
+        suggestion("MAX_QUEUE_ENTRIES").unwrap(),
+        "use `QUEUE_LENGTH_LIMIT` for a limit, or `MAXIMUM_QUEUE_ENTRIES` for one end of a range"
+    );
+    assert_eq!(
+        suggestion("max_blocking_operation_queue_items").unwrap(),
+        "use `blocking_operation_queue_length_limit` for a limit, or `maximum_blocking_operation_queue_items` for one end of a range"
+    );
+    assert_eq!(
+        suggestion("max_queue_bytes").unwrap(),
+        "use `queue_size_limit` for a limit, or `maximum_queue_bytes` for one end of a range"
+    );
+    assert_eq!(
         suggestion("MAX_ENTRIES").unwrap(),
         "use `ENTRY_COUNT_LIMIT` for a limit, or `MAXIMUM_ENTRIES` for one end of a range"
     );
