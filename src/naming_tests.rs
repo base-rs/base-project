@@ -115,6 +115,10 @@ fn suggests_limits_and_range_ends_for_maximum_prefixes() {
         "use `blocking_operation_queue_length_limit` for a limit, or `maximum_blocking_operation_queue_items` for one end of a range"
     );
     assert_eq!(
+        suggestion("max_queue_workers").unwrap(),
+        "use `queue_worker_count_limit` for a limit, or `maximum_queue_workers` for one end of a range"
+    );
+    assert_eq!(
         suggestion("max_queue_bytes").unwrap(),
         "use `queue_size_limit` for a limit, or `maximum_queue_bytes` for one end of a range"
     );
