@@ -589,7 +589,7 @@ fn suggestion(identifier: &str) -> Option<String> {
     })
 }
 
-/// Name the quantity that `words` measure, using the conventions' vocabulary: `size` for bytes, `length` for a length or the bytes of a line or string, and `count` for a number of items.
+/// Name the quantity that `words` measure, using the conventions' vocabulary: `size` for bytes, `length` for the number of elements in a sequence, here `len` and the bytes of a line or string, and `count` for a plural number of items. The words cannot tell whether other items form a sequence, such as the entries of a queue, so a plural is always a count.
 fn quantity(words: &[&str]) -> Vec<String> {
     let mut quantity: Vec<String> = words.iter().map(|word| (*word).to_owned()).collect();
     let Some(last) = quantity.pop() else {
