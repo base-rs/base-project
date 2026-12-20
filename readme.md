@@ -45,6 +45,10 @@ Prepare a release with `cargo bake cargo:release:patch` (or `minor`, `major`, or
 
 See [releases.md](releases.md) for the full release history.
 
+### v0.1.18
+
+- Name the number of elements in a sequence, such as a line, a string, or a queue, `length` in the conventions and the `naming:check` suggestions, and keep `count` for items that do not form one. ([#108](https://github.com/base-rs/base-project/pull/108))
+
 ### v0.1.17
 
 - Require bake-releases 0.3.13, and describe curating the next release's breaking changes in `## Unreleased`. ([#106](https://github.com/base-rs/base-project/pull/106))
@@ -57,10 +61,6 @@ See [releases.md](releases.md) for the full release history.
 ### v0.1.16
 
 - Install the Bake launcher from the `cargo-bake` package in the setup guide and CI. ([#99](https://github.com/base-rs/base-project/pull/99))
-
-### v0.1.15
-
-- Ask that a mismatch found between components while implementing be raised and discussed, rather than worked around quietly. ([#97](https://github.com/base-rs/base-project/pull/97))
 
 <!-- bake-readme:releases:end -->
 
