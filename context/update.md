@@ -30,6 +30,7 @@ Check these areas:
 - **Testing:** tests for behavior, the 100% region-coverage expectation, and downstream testing where public compatibility makes it useful. Use the `base-project-testing` skill and the Rust Testing Tasks guide supplied by `bake-test` for the current policy and task details.
 - **Identifier names:** numeric bounds named as the conventions describe, with no `max` or `min` abbreviations outside names that come from elsewhere. Run `cargo bake naming:check` to find them.
 - **GitHub workflows:** the standard test and publish workflows, including the test workflow's `license` and `releases` jobs within the `test-result` aggregate, plus external testing when downstream projects are configured. Use the GitHub repository skill for repository settings and the `base-project-releasing` skill for publishing workflow setup. Consult the Bake Cargo Readme for task behavior, workflow generation, and trusted-publishing details.
+- **Instruction gate:** where the project runs `benchmark:instructions` in CI, its workflow's triggers, its retries and timeouts on installing valgrind and on downloading inputs, and its cache warming from `main`, as the Instruction gate workflow section of the `base-project-benchmarks` skill describes.
 
 Classify findings as required baseline changes, optional recommendations, or valid project-specific exceptions. Preserve deliberate local architecture and custom workflows when they do not conflict with an explicit organization convention.
 

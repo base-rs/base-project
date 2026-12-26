@@ -36,3 +36,29 @@ Use this skill for where benchmark code and results live and how they stay repro
 - Give each results directory a `readme.md` that states what the results check, the details that `base-project-performance` requires for each result, each file and what produced it, the outcome, every metric outside its budget with its numbers, and what was not measured. Link it from the project's performance record.
 - Keep the raw records, such as a campaign's `metadata.json`, `samples.jsonl`, and `summary.json`, any driver script, and any patch that defines a variant exactly as run, and generate summaries from the raw records. Copy numbers into readmes and pull requests from the generated summaries; never transcribe them from terminal output. Keep raw records small enough to review and diff, and leave large profiles and traces out of the repository.
 - Past results document what ran at the time, including package and binary names, and any sources that were built by hand. Do not rewrite them when the harness changes later; point from them to the harness that replaces them instead.
+
+## Instruction gate workflow
+
+A project that gates pull requests on instruction counts with the `benchmark:instructions` task of `bake-benchmark` runs it in a workflow of its own, `.github/workflows/instructions.yml`, whose `instructions` job is a required check of `main`. A required check that fails for a reason outside the change blocks every pull request, so keep its failures to the change under review, and bound every wait.
+
+- Trigger it on `pull_request` and on `merge_group` with `types: [checks_requested]`. In the merge queue it gates each queued commit against its first parent, the commit queued before it, so that changes that each pass alone are counted together; there it reads the reason from the queued pull request's description.
+
+- Install valgrind with a timeout on each attempt and up to three attempts a short pause apart, so that a flaky mirror is tried again and a real failure fails within minutes rather than at the job's timeout. Run `timeout` on each `apt-get` itself, not on a shell around them, so that its kill reaches an `apt-get` that ignores `TERM`, and report each failed attempt's exit status:
+
+  ```sh
+  for attempt in 1 2 3; do
+    if sudo timeout --kill-after=10s 2m apt-get update &&
+      sudo timeout --kill-after=10s 3m apt-get install --yes valgrind; then
+      exit 0
+    else
+      status=$?
+    fi
+    echo "::warning::installing valgrind failed with exit status $status, attempt $attempt of 3"
+    if [ "$attempt" -lt 3 ]; then sleep 15; fi
+  done
+  exit 1
+  ```
+
+- Download each input that the workloads need, such as a document pinned at a revision, with a timeout on each attempt and up to three attempts a pause apart, and check it against its recorded SHA-256 once, after the download. Try again only on what can pass by itself: a timeout, a lost connection, a server error, 408, or 429. Fail at once, naming the input, on a client error such as a 404, on a redirect that is not followed, and on a checksum mismatch, which no other attempt fixes. Do not use curl's `--retry-all-errors`, which with `--fail` retries a 404 too.
+
+- Warm its caches from `main`. A pull request or a queued commit restores only caches saved on its own ref or on the default branch, and the gate never runs on `main`, so without them every pull request's first run and every queued commit builds everything and downloads every input again. Add a `warm` job to the same workflow that runs only on pushes to `main`, with `if: github.event_name == 'push'` on it, `if: github.event_name != 'push'` on the gate's job, and `contents: read` as its only permission. Give it the gate's steps that make a cache, unchanged, so that each key is the same: `Swatinem/rust-cache`, through `setup-rust-toolchain`, keys on `cache-shared-key`, the runner, the toolchain, the environment variables that start with `CARGO`, `RUST`, `CC`, `CFLAGS`, `CXX`, or `CMAKE`, and the Cargo manifests and lockfile, and `actions/cache` on its path and key. Then build and download what the gate does, without installing valgrind or counting: the Bake tasks and the workloads, with the gate's `workloads-command`, and the driver's release build in each of the gate's target directories, `target/base-benchmark/instructions/target-base` and `target-head`. A cache saved under a key is never replaced, so set `cache-on-failure: false` on its toolchain step, and do not cancel a warm run in progress, such as with `cancel-in-progress: ${{ github.event_name != 'push' }}`: a partial cache would stay until the key changes.
