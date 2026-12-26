@@ -1,7 +1,7 @@
 ---
 metadata:
   type: skill
-description: Create or maintain GitHub repository metadata, collaboration features, merge settings, and main-branch protections for Base projects. Use when setting up a new repository or auditing its existing settings.
+description: Create or maintain GitHub repository metadata, collaboration features, merge settings, main-branch protections, and workflow step timeouts for Base projects. Use when setting up a new repository, auditing its existing settings, or adding or changing a GitHub workflow.
 ---
 
 # GitHub Repository Setup
@@ -47,6 +47,10 @@ Require no approvals by default. Maintainers, meaning the organization's maintai
 Keep the bypass list empty or limited to the admin role, restricted to pull request merges, as an emergency exception rather than the normal way to merge or release. If merges routinely need the bypass, fix the rules instead.
 
 Require one or more approvals when a separate reviewer adds real independence, for example when a project has many maintainers who work independently, maintainers from different organizations, or a policy that requires a second person to review each change.
+
+## Workflow timeouts
+
+Give every step of every workflow a `timeout-minutes`, including a step that uses an action, such as `actions/checkout` or `actions-rust-lang/setup-rust-toolchain`: 5 by default, and 10 where the step's durations in recent successful runs, merge-queue and cold-cache runs included, need more. Take the durations from the runs, with `gh run view --json jobs`, rather than guessing. A step that regularly needs more than 10 minutes is a finding to raise with the maintainers, not a reason for a larger timeout. A stall, such as a package install that hangs mid-transfer, then fails in minutes rather than at the job's timeout, and a re-run handles a transient failure, so keep workflow steps plain: no retry loops in shell, and no retry settings for the package manager. A step that runs project code with retries of its own, such as downloads with growing pauses, needs a timeout that covers their worst case too. Keep the job's `timeout-minutes` as the bound on the job as a whole.
 
 ## Contributor workflows
 
