@@ -1,7 +1,7 @@
 ---
 metadata:
   type: skill
-description: Create or maintain GitHub repository metadata, collaboration features, merge settings, and main-branch protections for Base projects. Use when setting up a new repository or auditing its existing settings.
+description: Create or maintain GitHub repository metadata, collaboration features, merge settings, main-branch protections, and workflow step timeouts for Base projects. Use when setting up a new repository, auditing its existing settings, or adding or changing a GitHub workflow.
 ---
 
 # GitHub Repository Setup
@@ -47,6 +47,10 @@ Require no approvals by default. Maintainers, meaning the organization's maintai
 Keep the bypass list empty or limited to the admin role, restricted to pull request merges, as an emergency exception rather than the normal way to merge or release. If merges routinely need the bypass, fix the rules instead.
 
 Require one or more approvals when a separate reviewer adds real independence, for example when a project has many maintainers who work independently, maintainers from different organizations, or a policy that requires a second person to review each change.
+
+## Workflow timeouts
+
+Give every step of every workflow a `timeout-minutes`, including a step that uses an action, such as `actions/checkout` or `actions-rust-lang/setup-rust-toolchain`, whose timeout also bounds the action's post step, such as a cache save: 5 by default, and 10 where the step's slowest duration in recent successful runs, merge-queue and cold-cache runs included, leaves too little margin under 5. Take the durations from the runs, with `gh run view --json jobs`, rather than guessing. A step that genuinely runs long, such as miri or coverage under nextest, may have up to 30 where its slowest measured duration leaves too little margin under 10, with a comment in the workflow saying why. A step that needs more than 30 minutes is a finding to raise with the maintainers, not a reason for a larger timeout. A stall, such as a package install that hangs mid-transfer, then fails in minutes rather than at the job's timeout, and a re-run handles a transient failure, so keep workflow steps plain: no retry loops in shell, and no retry settings for the package manager. A step that runs project code with retries of its own, such as downloads with growing pauses, needs a timeout that covers their worst case too. Keep the job's `timeout-minutes` as the bound on the job as a whole, at least as long as its longest step timeout. A workflow that comes from a shared template, such as `test.yml` from `bake-test`'s canonical workflows or `publish.yml` from `cargo:setup:workflow`, or a job copied from one, keeps the template's steps and their timeouts: adopt a template's change by regenerating the workflow or following the canonical form again, not by editing the template's steps by hand, which a regenerated workflow would lose and which would drift from the template. If a template's timeout is too short for the project, raise it against the template, or make the step the project's own, with its own timeout under this rule, rather than editing the generated step.
 
 ## Contributor workflows
 

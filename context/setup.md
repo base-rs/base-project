@@ -113,12 +113,16 @@ The task fails on an allowed name that no checked file uses, or an excluded path
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v7
+        timeout-minutes: 5
       - uses: actions-rust-lang/setup-rust-toolchain@v2
+        timeout-minutes: 5
         with:
           cache-shared-key: naming-cargo-bake-v1
       - name: Install Bake launcher
+        timeout-minutes: 5
         run: cargo install cargo-bake --locked
       - name: Check numeric bound names
+        timeout-minutes: 5
         run: cargo bake --locked naming:check
 ```
 
