@@ -65,7 +65,18 @@ tests/
     └── inline_parser.rs
 ```
 
-Declare the modules from `main.rs`; Cargo discovers the target root. Put the suite's shared helpers in one module, such as `tests/parser/support.rs`, rather than copying them between files. Give tests a target of their own only when they need their own process, such as tests that set a global allocator or other process-wide state, or timing tests that must not share a process with other tests, with a comment at the top of the target saying why. See the [Cargo integration test layout](https://doc.rust-lang.org/cargo/reference/cargo-targets.html#integration-tests).
+Declare the modules from `main.rs`; Cargo discovers the target root. Put the suite's shared helpers in one module, such as `tests/parser/support.rs`, rather than copying them between files; a flat `tests/support.rs` would be a test target of its own. Put helpers that separate targets share in `tests/support/`, a directory without `main.rs`, which Cargo does not discover as a target, and declare it from each target, which a suite's `main.rs` does with `#[path]`. Each target uses only some of the helpers, so allow `dead_code` on the module; an `expect` would fail in a target that uses them all:
+
+```rust
+// tests/parser/main.rs
+#[path = "../support/mod.rs"]
+#[allow(dead_code, reason = "each target uses only some of the shared helpers")]
+mod support;
+```
+
+A substantial shared fixture can be a dev-dependency crate in the workspace instead.
+
+Give tests a target of their own only when they need their own process, such as tests that set a global allocator or other process-wide state, or their own build: compile-fail tests, such as trybuild's, which are slow and pinned to one toolchain, and tests that need `required-features` or run in a build without a feature, with one target for each such build rather than for each test. Say why in a comment at the top of the target. Timing tests can stay in a suite that runs them one at a time, such as behind a mutex, and only when asked, on their own: as `#[ignore]` tests run with `--ignored`, or behind a `cfg` in a run that selects only them. Targets that do not run on the host, such as tests run inside a booted image, are outside this rule and keep their own targets. See the [Cargo integration test layout](https://doc.rust-lang.org/cargo/reference/cargo-targets.html#integration-tests).
 
 Put runnable examples under `examples/`. Store project tool configuration in a clearly named configuration file or the relevant Cargo metadata; avoid adding a configuration directory without a concrete tool that uses it.
 
