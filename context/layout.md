@@ -54,17 +54,18 @@ Keep security audit records in `security/audit-*.md` and published advisory reco
 
 Prefer to mirror the source organization in tests. Keep small unit test suites within the module they exercise, using an inline `#[cfg(test)] mod tests`. When a suite grows, move it into that module's directory; for example, `src/parser/inline_parser.rs` can declare tests from `src/parser/inline_parser/tests.rs`. This keeps tests able to access private implementation details without exposing them as public interface.
 
-Put integration tests under `tests/` to check the public crate interface. A multi-file suite can be grouped by subsystem, with `main.rs` as the test target root and sibling files as test modules:
+Put integration tests under `tests/` to check the public crate interface, in few test targets: one for each subsystem, mirroring `src/`, with `main.rs` as the target root and the subsystem's files as its modules. Cargo compiles and links every file directly under `tests/` as a crate of its own, which can dominate test time in release and coverage builds, so do not add a file there for each feature:
 
 ```text
 tests/
 └── parser/
     ├── main.rs
+    ├── support.rs
     ├── block_parser.rs
     └── inline_parser.rs
 ```
 
-Declare child modules from `main.rs`; Cargo discovers the target root and the declared modules organize the suite. Integration tests exercise the public crate interface. See the [Cargo integration test layout](https://doc.rust-lang.org/cargo/reference/cargo-targets.html#integration-tests).
+Declare the modules from `main.rs`; Cargo discovers the target root. Put the suite's shared helpers in one module, such as `tests/parser/support.rs`, rather than copying them between files. Give tests a target of their own only when they need their own process, such as tests that set a global allocator or other process-wide state, or timing tests that must not share a process with other tests, with a comment at the top of the target saying why. See the [Cargo integration test layout](https://doc.rust-lang.org/cargo/reference/cargo-targets.html#integration-tests).
 
 Put runnable examples under `examples/`. Store project tool configuration in a clearly named configuration file or the relevant Cargo metadata; avoid adding a configuration directory without a concrete tool that uses it.
 
