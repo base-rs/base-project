@@ -45,6 +45,14 @@ Prepare a release with `cargo bake cargo:release:patch` (or `minor`, `major`, or
 
 See [releases.md](releases.md) for the full release history.
 
+### v0.1.19
+
+- Publish each release when its pull request merges, using Bake Cargo 0.15.0. ([#114](https://github.com/base-rs/base-project/pull/114))
+- Describe merge-triggered releases, which publish when a release pull request merges, with no `Release:` trailer or environment approval. ([#113](https://github.com/base-rs/base-project/pull/113))
+- Say which tests keep a target of their own, such as compile-fail tests and tests that need another build, where helpers shared between targets go, and that a flat `tests/support.rs` is a target itself. ([#112](https://github.com/base-rs/base-project/pull/112))
+- Group integration tests into few targets, one for each subsystem, with shared helpers in one module, and give a test a target of its own only when it needs its own process. ([#111](https://github.com/base-rs/base-project/pull/111))
+- Give every workflow step a timeout, and describe the instruction gate's workflow: its triggers in a merge queue, its downloads' growing pauses, and warming its caches from `main`. ([#110](https://github.com/base-rs/base-project/pull/110))
+
 ### v0.1.18
 
 - Name the number of elements in a sequence, such as a line, a string, or a queue, `length` in the conventions and the `naming:check` suggestions, and keep `count` for items that do not form one. ([#108](https://github.com/base-rs/base-project/pull/108))
@@ -57,10 +65,6 @@ See [releases.md](releases.md) for the full release history.
 - Update the task tooling to bake 0.25, bake-cargo 0.13.1, and base-project 0.1.16. ([#103](https://github.com/base-rs/base-project/pull/103))
 - Run tasks with bake::main(), which reports errors through base-console. ([#102](https://github.com/base-rs/base-project/pull/102))
 - Record the conventions for flexible development tooling dependencies, and Rust 1.88 as the default minimum. ([#101](https://github.com/base-rs/base-project/pull/101))
-
-### v0.1.16
-
-- Install the Bake launcher from the `cargo-bake` package in the setup guide and CI. ([#99](https://github.com/base-rs/base-project/pull/99))
 
 <!-- bake-readme:releases:end -->
 
