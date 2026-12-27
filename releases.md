@@ -1,5 +1,14 @@
 # Releases
 
+## v0.1.19
+
+- Require bake-releases 0.3.15, which accepts a release commit with no `Release:` trailer, and update it with bake-cargo when adopting merge-triggered releases. ([#116](https://github.com/base-rs/base-project/pull/116))
+- Publish each release when its pull request merges, using Bake Cargo 0.15.0. ([#114](https://github.com/base-rs/base-project/pull/114))
+- Describe merge-triggered releases, which publish when a release pull request merges, with no `Release:` trailer or environment approval. ([#113](https://github.com/base-rs/base-project/pull/113))
+- Say which tests keep a target of their own, such as compile-fail tests and tests that need another build, where helpers shared between targets go, and that a flat `tests/support.rs` is a target itself. ([#112](https://github.com/base-rs/base-project/pull/112))
+- Group integration tests into few targets, one for each subsystem, with shared helpers in one module, and give a test a target of its own only when it needs its own process. ([#111](https://github.com/base-rs/base-project/pull/111))
+- Give every workflow step a timeout, and describe the instruction gate's workflow: its triggers in a merge queue, its downloads' growing pauses, and warming its caches from `main`. ([#110](https://github.com/base-rs/base-project/pull/110))
+
 ## v0.1.18
 
 - Name the number of elements in a sequence, such as a line, a string, or a queue, `length` in the conventions and the `naming:check` suggestions, and keep `count` for items that do not form one. ([#108](https://github.com/base-rs/base-project/pull/108))
