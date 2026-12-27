@@ -117,9 +117,9 @@ dependencies = [
 
 [[package]]
 name = "bake-releases"
-version = "0.3.13"
+version = "0.3.15"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "8fb226f80a00b717e63f43c27a66e3fc4880d28707db2dc00bbe7c6805461ed2"
+checksum = "5085fa7a69fb99884dd7a01e9b90062ebcb7fa38f6975d4812885928478dd638"
 dependencies = [
  "bake",
  "base-markdown",
