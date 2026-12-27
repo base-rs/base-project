@@ -43,13 +43,6 @@ Run regeneration again to link its task registrations:
 cargo bake --regenerate
 ```
 
-Set release reviewers in the root `Cargo.toml`:
-
-```toml
-[workspace.metadata.bake.release]
-reviewers = ["base-rs/maintainers"]
-```
-
 The `base-project` dependency makes the shared tasks available to the private Bake binary. It also registers `cargo:after_version_bump`, which, after a version change, updates `license.md`, the license headers of every tracked Rust file, and generated sections in `readme.md`, generates the new version's section of `releases.md` from Git history, then normalizes those files and every Markdown file under the public `context/` directory. Locally installed `.agents/context/` files are not included. Keep task tooling out of unrelated published libraries. Consumer projects should depend on `base-project` from their private `bake/` package.
 
 ## License headers
@@ -80,13 +73,13 @@ Projects do not need an empty `security/` directory; the first audit creates it.
 
 ## Set up GitHub
 
-Configure repository metadata, collaboration features, pull request defaults, and branch protection using the `base-project-github-repository` skill. Generate the Cargo workflow with `cargo:setup:workflow`; follow the `base-project-releasing` skill before applying rulesets, environment reviewers, or crates.io trusted publishing. It links to the Bake Cargo Readme for task-specific details.
+Configure repository metadata, collaboration features, pull request defaults, and branch protection using the `base-project-github-repository` skill. Generate the Cargo workflow with `cargo:setup:workflow`; follow the `base-project-releasing` skill before applying rulesets, the crates.io environment, or crates.io trusted publishing. It links to the Bake Cargo Readme for task-specific details.
 
 ## Test workflows
 
 Use the `base-project-testing` skill for organization-wide testing expectations. Consult the installed `bake-test` context for canonical `test.yml` and optional `external.yml` workflows, task setup, coverage options, and downstream test configuration. Keep the canonical workflow's `license` job, which runs `license:check` and is part of the required `test-result` aggregate. Add the `releases` job from [base-project's own `test.yml`](https://github.com/base-rs/base-project/blob/main/.github/workflows/test.yml) to that aggregate too; it runs `releases:check`, which rejects hand edits to `releases.md` other than a curated `## Unreleased` section.
 
-Use `cargo bake cargo:setup:workflow` to generate `.github/workflows/publish.yml` from the canonical Bake Cargo template. The workflow runs `cargo:release:detect` and `cargo:release` for release checks, then `cargo:publish:pending` and `cargo:release:publish` after merge through the configured `crates-io` environment. Follow the `base-project-releasing` skill for the standard workflow and task-provider requirements, and the `bake-test` context for test workflow and task details.
+Use `cargo bake cargo:setup:workflow` to generate `.github/workflows/publish.yml` from the canonical Bake Cargo template. The workflow runs `cargo:release:detect` and `cargo:release` for release checks, and when a pull request merges, runs itself on `main` for the merged commit, where `cargo:release:check` and `cargo:release:publish` publish a version raise through the `crates-io` environment. Follow the `base-project-releasing` skill for the standard workflow and task-provider requirements, and the `bake-test` context for test workflow and task details.
 
 ## Naming check
 

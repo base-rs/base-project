@@ -31,7 +31,7 @@ Prefer organization or repository labels that already exist. Add labels only whe
 ## Pull requests and commits
 
 - Allow squash merging only; disable merge commits and rebase merging, so each pull request lands on `main` as one commit carrying its title and description.
-- Build squash merge commits from the pull request title and description (`PR_TITLE` and `PR_BODY`), not from the concatenated commit messages, so the merged commit reads as the description was written and a release pull request keeps its `Release: TAG` trailer through review commits. `cargo:setup:github:apply` sets this.
+- Build squash merge commits from the pull request title and description (`PR_TITLE` and `PR_BODY`), not from the concatenated commit messages, so the merged commit reads as the description was written. `cargo:setup:github:apply` sets this.
 - Suggest updating pull request branches, allow auto-merge, and delete merged head branches automatically.
 - Require contributors to sign off on commits made through GitHub's web interface.
 - Allow comments on individual commits.
@@ -58,25 +58,18 @@ Require maintainer approval before running workflows for first-time contributors
 
 ## Releases
 
-Keep releases deliberate but simple. Restrict the `crates-io` environment to deployments from `main`, require the maintainers team as reviewers, and allow self-review so a maintainer approves their own release with one click rather than a bypass. GitHub's protected-branches environment option does not recognize branches protected only by rulesets, so name the release branch in a custom deployment branch policy.
+Keep releases deliberate but simple: merging a release pull request is the decision to publish. Restrict the `crates-io` environment to deployments from `main`, with no required reviewers, so only a merged commit can publish. GitHub's protected-branches environment option does not recognize branches protected only by rulesets, so name the release branch in a custom deployment branch policy.
 
-Protect release tags with a ruleset that blocks deleting and updating them, with no bypass, so a tag always names the commit that was published and release artifacts can be built from it. Creation stays open because the publish workflow pushes the tag with its `GITHUB_TOKEN`. Removing a mistaken tag needs an administrator to disable the ruleset deliberately. Protect an environment holding signing secrets for release artifacts like `crates-io`.
+Protect release tags with a ruleset that blocks deleting and updating them, with no bypass, so a tag always names the commit that was published and release artifacts can be built from it. Creation stays open because the publish workflow pushes the tag with its `GITHUB_TOKEN`. Removing a mistaken tag needs an administrator to disable the ruleset deliberately. Restrict an environment holding signing secrets for release artifacts to `main` in the same way.
 
-`cargo bake cargo:setup:github:apply` from Bake Cargo applies these branch, tag, environment, and contributor settings; pass `--approvals N` to require approvals, and `--environment NAME` to configure a signing environment.
-
-Give the maintainers team access to the repository, for example with the `maintain` role, **before** running `cargo:setup:github:apply`. GitHub silently drops environment reviewers who cannot access the repository: the request succeeds, but the `crates-io` environment is left with nobody able to approve a release. A new repository does not give the team access automatically. Grant it deliberately:
+`cargo bake cargo:setup:github:apply` from Bake Cargo applies these branch, tag, environment, and contributor settings; pass `--approvals N` to require approvals, and `--environment NAME` to configure a signing environment. It saves the environment's `main` branch policy and reads it back before removing any required reviewers, and fails with the reviewers kept when it cannot confirm the policy. After applying, verify the environment:
 
 ```sh
-gh api --method PUT orgs/base-rs/teams/maintainers/repos/base-rs/PROJECT -f permission=maintain
+gh api repos/base-rs/PROJECT/environments/crates-io --jq '{rules: [.protection_rules[].type], policy: .deployment_branch_policy}'
+gh api repos/base-rs/PROJECT/environments/crates-io/deployment-branch-policies --jq '.branch_policies[] | "\(.type) \(.name)"'
 ```
 
-After applying, verify that the environment lists the team as a required reviewer:
-
-```sh
-gh api repos/base-rs/PROJECT/environments/crates-io --jq '.protection_rules[] | select(.type == "required_reviewers") | .reviewers[] | "\(.type) \(.reviewer.slug // .reviewer.login)"'
-```
-
-The output should include `Team maintainers`. If it does not, grant the access and run `cargo:setup:github:apply` again.
+The rules should be `branch_policy` only, the policy `custom_branch_policies: true`, and the only branch policy `branch main`.
 
 ## Apply settings safely
 
@@ -88,4 +81,4 @@ gh repo view base-rs/PROJECT
 
 When maintaining an existing repository, inspect its current settings and make the smallest change that achieves the intended result. Preserve project-specific settings. Do not rename, archive, transfer, or delete a repository without explicit approval, and do not disable issues, pull requests, or required checks without approval.
 
-The `base-project-releasing` skill describes the standard Cargo release process and links to Bake Cargo task documentation for branch rulesets, crates.io environment reviewers, and trusted publishing.
+The `base-project-releasing` skill describes the standard Cargo release process and links to Bake Cargo task documentation for branch rulesets, the crates.io environment, and trusted publishing.
