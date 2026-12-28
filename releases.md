@@ -1,5 +1,15 @@
 # Releases
 
+## v0.2.0
+
+**Breaking changes**
+
+- Updating base-project now brings Bake Cargo 0.16.0, whose `cargo:setup:github:plan` and `cargo:setup:github:apply` give the branch ruleset a merge queue by default, give a managed ruleset that already has one the standard parameters, and refuse, before changing anything, a required check that no job of a workflow running on `merge_group` reports. Before running them, add `merge_group` with `types: [checks_requested]` to the `on:` of each workflow with a required job, merge that, then run them from an up-to-date `main`, as the Update guide describes. Only a repository that cannot have a merge queue should pass `--merge-queue false`. ([#120](https://github.com/base-rs/base-project/pull/120))
+
+**Changes**
+
+- Give `main` a merge queue, and require Bake Cargo 0.16.0, whose setup applies it. ([#120](https://github.com/base-rs/base-project/pull/120))
+
 ## v0.1.20
 
 - Let agents merge agreed, reversible pull requests without asking again. ([#118](https://github.com/base-rs/base-project/pull/118))
