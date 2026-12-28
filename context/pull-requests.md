@@ -25,6 +25,16 @@ When sub-agents are available, use a sub-agent that did not implement the change
 
 Scale the review to the change's complexity and risk. A small documentation change needs a focused check of clarity and factual accuracy; changes to public interfaces or runtime behavior need deeper scrutiny of semantics and regressions. Complete the required tests and configured GitHub approvals alongside the adversarial review.
 
+## Merging
+
+An agent working with a maintainer merges a pull request once its required checks pass, without asking the maintainer again, when all of these hold:
+
+- The maintainer has already agreed on the change and how it is implemented, and the pull request does what was agreed.
+- No design question or substantive review finding is outstanding.
+- The merge is a two-way door: a later pull request can undo it cheaply. An unreleased breaking change qualifies, as nothing is published until the release.
+
+Otherwise, ask before merging, and say what is open. A release pull request always needs the maintainer's decision, since merging it publishes the release.
+
 ## Titles and commits
 
 - Pull request titles must use Markdown, be complete sentences, and end with a full stop. The title becomes the subject of the squash-merged commit on `main`.
