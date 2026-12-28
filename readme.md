@@ -45,6 +45,10 @@ Prepare a release with `cargo bake cargo:release:patch` (or `minor`, `major`, or
 
 See [releases.md](releases.md) for the full release history.
 
+### v0.1.20
+
+- Let agents merge agreed, reversible pull requests without asking again. ([#118](https://github.com/base-rs/base-project/pull/118))
+
 ### v0.1.19
 
 - Require bake-releases 0.3.15, which accepts a release commit with no `Release:` trailer, and update it with bake-cargo when adopting merge-triggered releases. ([#116](https://github.com/base-rs/base-project/pull/116))
@@ -57,15 +61,6 @@ See [releases.md](releases.md) for the full release history.
 ### v0.1.18
 
 - Name the number of elements in a sequence, such as a line, a string, or a queue, `length` in the conventions and the `naming:check` suggestions, and keep `count` for items that do not form one. ([#108](https://github.com/base-rs/base-project/pull/108))
-
-### v0.1.17
-
-- Require bake-releases 0.3.13, and describe curating the next release's breaking changes in `## Unreleased`. ([#106](https://github.com/base-rs/base-project/pull/106))
-- Add the `naming:check` task, which fails when non-test Rust code abbreviates maximum or minimum to max or min, and name numeric bounds with one spelled-out vocabulary. ([#105](https://github.com/base-rs/base-project/pull/105))
-- Update bake to 0.30 and bake-cargo to 0.14, and return outcomes from the test stubs. ([#104](https://github.com/base-rs/base-project/pull/104))
-- Update the task tooling to bake 0.25, bake-cargo 0.13.1, and base-project 0.1.16. ([#103](https://github.com/base-rs/base-project/pull/103))
-- Run tasks with bake::main(), which reports errors through base-console. ([#102](https://github.com/base-rs/base-project/pull/102))
-- Record the conventions for flexible development tooling dependencies, and Rust 1.88 as the default minimum. ([#101](https://github.com/base-rs/base-project/pull/101))
 
 <!-- bake-readme:releases:end -->
 

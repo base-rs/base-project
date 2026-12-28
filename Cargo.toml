@@ -1,6 +1,6 @@
 [package]
 name = "base-project"
-version = "0.1.19"
+version = "0.1.20"
 edition = "2024"
 license = "MIT"
 repository = "https://github.com/base-rs/base-project"

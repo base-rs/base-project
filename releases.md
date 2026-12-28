@@ -1,5 +1,9 @@
 # Releases
 
+## v0.1.20
+
+- Let agents merge agreed, reversible pull requests without asking again. ([#118](https://github.com/base-rs/base-project/pull/118))
+
 ## v0.1.19
 
 - Require bake-releases 0.3.15, which accepts a release commit with no `Release:` trailer, and update it with bake-cargo when adopting merge-triggered releases. ([#116](https://github.com/base-rs/base-project/pull/116))
