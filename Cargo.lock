@@ -53,9 +53,9 @@ dependencies = [
 
 [[package]]
 name = "bake-cargo"
-version = "0.15.0"
+version = "0.16.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "5a7ff4ad44fd5839e2fffeee616cb34227facd2384b1c80ea22124f41841cd74"
+checksum = "3e70d411f8bb4825ad035c2f1f9987942a9e23d380f511f13816e916a607ef92"
 dependencies = [
  "bake",
  "bake-license",
@@ -67,6 +67,7 @@ dependencies = [
  "toml_edit",
  "tracing",
  "ureq",
+ "yaml-rust2",
 ]
 
 [[package]]

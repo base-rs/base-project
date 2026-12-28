@@ -35,6 +35,8 @@ An agent working with a maintainer merges a pull request once its required check
 
 Otherwise, ask before merging, and say what is open. A release pull request always needs the maintainer's decision, since merging it publishes the release.
 
+Merge with `gh pr merge NUMBER --auto`, without a merge method: it adds the pull request to `main`'s merge queue once its required checks pass, and the queue squashes it with its title and description.
+
 ## Titles and commits
 
 - Pull request titles must use Markdown, be complete sentences, and end with a full stop. The title becomes the subject of the squash-merged commit on `main`.
